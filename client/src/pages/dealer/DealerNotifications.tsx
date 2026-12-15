@@ -1,3 +1,4 @@
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
@@ -16,15 +17,17 @@ import {
   Filter,
   X,
   ExternalLink,
+  RefreshCw,
 } from "lucide-react";
-import { Link } from "react-router-dom";
 import type { LucideIcon } from "lucide-react";
+import { Link } from "react-router-dom";
 import gsap from "gsap";
+
+import { api } from "../../services/api";
 
 const gold = "#D6AE55";
 const lightGold = "#F2D58A";
 const muted = "#999999";
-const STORAGE_KEY = "carz_dealer_notifications";
 
 type NotificationType =
   | "listing"
@@ -33,6 +36,30 @@ type NotificationType =
   | "verification"
   | "sales"
   | "system";
+
+type FilterType = "All" | "Unread" | "Read";
+
+interface ApiNotification {
+  id: number;
+  notification_type: string;
+  title: string;
+  message: string;
+  actor: number | null;
+  actor_name: string | null;
+  vehicle: number | null;
+  vehicle_name: string | null;
+  inquiry: number | null;
+  inquiry_id: number | null;
+  link_url: string;
+  metadata: Record<string, unknown>;
+  is_read: boolean;
+  created_at: string;
+}
+
+interface NotificationResponse {
+  count?: number;
+  results?: ApiNotification[];
+}
 
 interface DealerNotification {
   id: number;
@@ -45,105 +72,6 @@ interface DealerNotification {
   actionLabel?: string;
   actionPath?: string;
 }
-
-const initialNotifications: DealerNotification[] = [
-  {
-    id: 1,
-    title: "New customer inquiry",
-    message:
-      "James Mwangi has sent an inquiry about your Toyota Land Cruiser Prado TX listing.",
-    type: "inquiry",
-    date: "Today, 10:42 AM",
-    timestamp: Date.now() - 1000 * 60 * 12,
-    read: false,
-    actionLabel: "View Inquiry",
-    actionPath: "/dealer/inquiries",
-  },
-  {
-    id: 2,
-    title: "Vehicle listing submitted",
-    message:
-      "Your Mercedes-Benz C200 listing has been submitted and is awaiting approval.",
-    type: "listing",
-    date: "Today, 9:15 AM",
-    timestamp: Date.now() - 1000 * 60 * 90,
-    read: false,
-    actionLabel: "View Inventory",
-    actionPath: "/dealer/inventory",
-  },
-  {
-    id: 3,
-    title: "New rental booking request",
-    message:
-      "A customer has requested to book one of your vehicles. Review the request and respond.",
-    type: "booking",
-    date: "Today, 8:30 AM",
-    timestamp: Date.now() - 1000 * 60 * 145,
-    read: false,
-    actionLabel: "Review Bookings",
-    actionPath: "/dealer/inventory",
-  },
-  {
-    id: 4,
-    title: "Listing approved",
-    message:
-      "Your Toyota Harrier listing has been approved and is now active on the CaRz marketplace.",
-    type: "listing",
-    date: "Yesterday, 4:20 PM",
-    timestamp: Date.now() - 1000 * 60 * 60 * 20,
-    read: true,
-    actionLabel: "View Inventory",
-    actionPath: "/dealer/inventory",
-  },
-  {
-    id: 5,
-    title: "Customer replied to your message",
-    message:
-      "Mary Wanjiku has replied to your conversation about the Mercedes-Benz C200 AMG.",
-    type: "inquiry",
-    date: "Yesterday, 2:05 PM",
-    timestamp: Date.now() - 1000 * 60 * 60 * 22,
-    read: true,
-    actionLabel: "Open Conversation",
-    actionPath: "/dealer/inquiries",
-  },
-  {
-    id: 6,
-    title: "Verification reminder",
-    message:
-      "Complete your business verification by submitting the required documents.",
-    type: "verification",
-    date: "Dec 11, 2026",
-    timestamp: Date.now() - 1000 * 60 * 60 * 42,
-    read: false,
-    actionLabel: "Verify Business",
-    actionPath: "/dealer/verification",
-  },
-  {
-    id: 7,
-    title: "Vehicle marked as sold",
-    message:
-      "Your BMW X5 listing has been marked as sold. Your inventory summary has been updated.",
-    type: "sales",
-    date: "Dec 10, 2026",
-    timestamp: Date.now() - 1000 * 60 * 60 * 65,
-    read: true,
-    actionLabel: "View Analytics",
-    actionPath: "/dealer/analytics",
-  },
-  {
-    id: 8,
-    title: "Welcome to CaRz Dealer Portal",
-    message:
-      "Your dealer workspace is ready. Complete your business profile and start managing your vehicle listings.",
-    type: "system",
-    date: "Dec 9, 2026",
-    timestamp: Date.now() - 1000 * 60 * 60 * 90,
-    read: true,
-    actionLabel: "Business Profile",
-    actionPath: "/dealer/profile",
-  },
-];
 
 const notificationConfig: Record<
   NotificationType,
@@ -192,40 +120,166 @@ const notificationConfig: Record<
   },
 };
 
-function loadNotifications(): DealerNotification[] {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
+function getNotificationType(value: string): NotificationType {
+  switch (value) {
+    case "INQUIRY_RECEIVED":
+    case "INQUIRY_MESSAGE":
+      return "inquiry";
 
-    if (stored) {
-      const parsed: unknown = JSON.parse(stored);
+    case "VEHICLE_APPROVED":
+    case "VEHICLE_REJECTED":
+      return "listing";
 
-      if (Array.isArray(parsed)) {
-        return parsed as DealerNotification[];
-      }
-    }
-  } catch {
-    // Use the default demo notifications if stored data is unavailable.
+    case "VEHICLE_SOLD":
+    case "VEHICLE_RENTED":
+      return "sales";
+
+    case "SYSTEM":
+      return "system";
+
+    default:
+      return "system";
+  }
+}
+
+function getActionLabel(type: NotificationType): string {
+  switch (type) {
+    case "inquiry":
+      return "View Inquiry";
+    case "listing":
+      return "View Inventory";
+    case "booking":
+      return "Review Booking";
+    case "verification":
+      return "View Verification";
+    case "sales":
+      return "View Analytics";
+    default:
+      return "View Details";
+  }
+}
+
+function formatNotificationDate(value: string): string {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "Unknown date";
   }
 
-  return initialNotifications;
+  const now = new Date();
+  const sameDay = date.toDateString() === now.toDateString();
+
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+
+  if (sameDay) {
+    return `Today, ${date.toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    })}`;
+  }
+
+  if (date.toDateString() === yesterday.toDateString()) {
+    return `Yesterday, ${date.toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    })}`;
+  }
+
+  return date.toLocaleString([], {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function mapNotification(item: ApiNotification): DealerNotification {
+  const type = getNotificationType(item.notification_type);
+
+  return {
+    id: item.id,
+    title: item.title,
+    message: item.message,
+    type,
+    date: formatNotificationDate(item.created_at),
+    timestamp: new Date(item.created_at).getTime(),
+    read: item.is_read,
+    actionLabel: getActionLabel(type),
+    actionPath: item.link_url || undefined,
+  };
 }
 
 function DealerNotifications() {
   const pageRef = useRef<HTMLDivElement | null>(null);
 
-  const [notifications, setNotifications] =
-    useState<DealerNotification[]>(loadNotifications);
+  const [notifications, setNotifications] = useState<
+    DealerNotification[]
+  >([]);
 
-  const [activeFilter, setActiveFilter] = useState<"All" | "Unread" | "Read">(
-    "All",
-  );
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState("");
+  const [actionLoading, setActionLoading] = useState(false);
+
+  const [activeFilter, setActiveFilter] =
+    useState<FilterType>("All");
 
   const [activeCategory, setActiveCategory] = useState("All");
   const [search, setSearch] = useState("");
   const [showFilters, setShowFilters] = useState(false);
   const [showClearModal, setShowClearModal] = useState(false);
 
+  const [actionError, setActionError] = useState("");
+
+  const panelStyle = {
+    background: "linear-gradient(145deg, #191919, #111111)",
+    border: "1px solid rgba(214,174,85,0.14)",
+    borderRadius: "16px",
+  };
+
+  // Fetch notifications and unread count from Django.
+  const fetchNotifications = async (silent = false) => {
+    if (silent) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+
+    setError("");
+
+    try {
+      const [notificationResponse, countResponse] = await Promise.all([
+        api.get<ApiNotification[] | NotificationResponse>(
+          "/notifications/"
+        ),
+        api.get<{ unread_count: number }>(
+          "/notifications/unread-count/"
+        ),
+      ]);
+
+      const items = Array.isArray(notificationResponse)
+        ? notificationResponse
+        : notificationResponse.results || [];
+
+      setNotifications(items.map(mapNotification));
+      setUnreadCount(countResponse.unread_count ?? 0);
+    } catch (err) {
+      console.error("Failed to fetch notifications:", err);
+      setError(
+        "Unable to load your notifications. Please check your connection and try again."
+      );
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
   useEffect(() => {
+    fetchNotifications();
+
     const context = gsap.context(() => {
       gsap.from(".dealer-notifications-header", {
         opacity: 0,
@@ -255,16 +309,6 @@ function DealerNotifications() {
     return () => context.revert();
   }, []);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(notifications));
-    } catch {
-      // The page remains usable if browser storage is unavailable.
-    }
-  }, [notifications]);
-
-  const unreadCount = notifications.filter((item) => !item.read).length;
-
   const readCount = notifications.length - unreadCount;
 
   const filteredNotifications = useMemo(() => {
@@ -278,46 +322,127 @@ function DealerNotifications() {
           (activeFilter === "Read" && item.read);
 
         const matchesCategory =
-          activeCategory === "All" || item.type === activeCategory;
+          activeCategory === "All" ||
+          item.type === activeCategory;
 
         const matchesSearch =
           !query ||
           item.title.toLowerCase().includes(query) ||
           item.message.toLowerCase().includes(query);
 
-        return matchesReadFilter && matchesCategory && matchesSearch;
+        return (
+          matchesReadFilter &&
+          matchesCategory &&
+          matchesSearch
+        );
       })
       .sort((a, b) => b.timestamp - a.timestamp);
   }, [notifications, activeFilter, activeCategory, search]);
 
-  const markAsRead = (id: number) => {
-    setNotifications((current) =>
-      current.map((item) => (item.id === id ? { ...item, read: true } : item)),
+  // Mark one notification as read on the backend.
+  const markAsRead = async (id: number) => {
+    const notification = notifications.find(
+      (item) => item.id === id
     );
+
+    if (!notification || notification.read) return;
+
+    try {
+      await api.patch(`/notifications/${id}/read/`, {});
+
+      setNotifications((current) =>
+        current.map((item) =>
+          item.id === id ? { ...item, read: true } : item
+        )
+      );
+
+      setUnreadCount((current) => Math.max(0, current - 1));
+    } catch (err) {
+      console.error("Failed to mark notification as read:", err);
+      setActionError("Could not update this notification. Please try again.");
+    }
   };
 
-  const markAllAsRead = () => {
-    setNotifications((current) =>
-      current.map((item) => ({
-        ...item,
-        read: true,
-      })),
+  // Mark all notifications as read on the backend.
+  const markAllAsRead = async () => {
+    if (unreadCount === 0 || actionLoading) return;
+
+    setActionLoading(true);
+    setActionError("");
+
+    try {
+      await api.patch("/notifications/mark-all-read/", {});
+
+      setNotifications((current) =>
+        current.map((item) => ({ ...item, read: true }))
+      );
+
+      setUnreadCount(0);
+    } catch (err) {
+      console.error("Failed to mark all notifications as read:", err);
+      setActionError("Could not mark all notifications as read.");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // Delete one notification from the database.
+  const deleteNotification = async (id: number) => {
+    const notification = notifications.find(
+      (item) => item.id === id
     );
+
+    if (!notification) return;
+
+    try {
+      await api.delete(`/notifications/${id}/`);
+
+      setNotifications((current) =>
+        current.filter((item) => item.id !== id)
+      );
+
+      if (!notification.read) {
+        setUnreadCount((current) => Math.max(0, current - 1));
+      }
+    } catch (err) {
+      console.error("Failed to delete notification:", err);
+      setActionError("Could not delete this notification.");
+    }
   };
 
-  const deleteNotification = (id: number) => {
-    setNotifications((current) => current.filter((item) => item.id !== id));
+  // Delete every notification using the existing individual delete endpoint.
+  const clearAllNotifications = async () => {
+    if (actionLoading || notifications.length === 0) return;
+
+    setActionLoading(true);
+    setActionError("");
+
+    try {
+      await Promise.all(
+        notifications.map((item) =>
+          api.delete(`/notifications/${item.id}/`)
+        )
+      );
+
+      setNotifications([]);
+      setUnreadCount(0);
+      setShowClearModal(false);
+    } catch (err) {
+      console.error("Failed to clear notifications:", err);
+      setActionError(
+        "Some notifications could not be deleted. Refresh and try again."
+      );
+
+      await fetchNotifications(true);
+    } finally {
+      setActionLoading(false);
+    }
   };
 
-  const clearAllNotifications = () => {
-    setNotifications([]);
-    setShowClearModal(false);
-  };
-
-  const filters = [
-    { label: "All" as const, count: notifications.length },
-    { label: "Unread" as const, count: unreadCount },
-    { label: "Read" as const, count: readCount },
+  const filters: { label: FilterType; count: number }[] = [
+    { label: "All", count: notifications.length },
+    { label: "Unread", count: unreadCount },
+    { label: "Read", count: readCount },
   ];
 
   const categories = [
@@ -354,12 +479,6 @@ function DealerNotifications() {
     },
   ];
 
-  const panelStyle = {
-    background: "linear-gradient(145deg, #191919, #111111)",
-    border: "1px solid rgba(214,174,85,0.14)",
-    borderRadius: "16px",
-  };
-
   return (
     <div ref={pageRef} className="dealer-notifications-page text-white">
       {/* Header */}
@@ -375,15 +494,33 @@ function DealerNotifications() {
           <div>
             <h2 className="fw-bold mb-2">Business Notifications</h2>
             <p className="mb-0" style={{ color: muted }}>
-              Stay informed about your listings, customers, bookings and
-              dealership activity.
+              Stay informed about your listings, customers, bookings and dealership activity.
             </p>
           </div>
 
           <div className="d-flex flex-wrap gap-2">
             <button
               type="button"
-              disabled={unreadCount === 0}
+              onClick={() => fetchNotifications(true)}
+              disabled={refreshing || loading}
+              className="btn d-flex align-items-center gap-2"
+              style={{
+                background: "#292929",
+                border: "1px solid #414141",
+                color: "#ddd",
+                borderRadius: "9px",
+              }}
+            >
+              <RefreshCw
+                size={16}
+                className={refreshing ? "animate-spin" : ""}
+              />
+              Refresh
+            </button>
+
+            <button
+              type="button"
+              disabled={unreadCount === 0 || actionLoading}
               onClick={markAllAsRead}
               className="btn d-flex align-items-center gap-2"
               style={{
@@ -400,7 +537,7 @@ function DealerNotifications() {
 
             <button
               type="button"
-              disabled={notifications.length === 0}
+              disabled={notifications.length === 0 || actionLoading}
               onClick={() => setShowClearModal(true)}
               className="btn d-flex align-items-center gap-2"
               style={{
@@ -417,6 +554,32 @@ function DealerNotifications() {
           </div>
         </div>
       </div>
+
+      {/* Error messages */}
+      {(error || actionError) && (
+        <div
+          className="alert d-flex justify-content-between align-items-center gap-2 mb-3"
+          style={{
+            background: "rgba(185,74,74,0.12)",
+            color: "#F0A0A0",
+            border: "1px solid rgba(185,74,74,0.3)",
+          }}
+        >
+          <span>{error || actionError}</span>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => {
+              setError("");
+              setActionError("");
+              fetchNotifications(true);
+            }}
+            style={{ color: "#F0A0A0" }}
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Statistics */}
       <div className="row g-3 mb-4">
@@ -448,7 +611,9 @@ function DealerNotifications() {
                   </div>
                 </div>
 
-                <h3 className="fw-bold mb-1">{stat.value}</h3>
+                <h3 className="fw-bold mb-1">
+                  {loading ? "—" : stat.value}
+                </h3>
                 <small style={{ color: muted }}>{stat.description}</small>
               </div>
             </div>
@@ -456,7 +621,7 @@ function DealerNotifications() {
         })}
       </div>
 
-      {/* Notifications */}
+      {/* Activity feed */}
       <section
         className="dealer-notifications-content p-3 p-lg-4"
         style={panelStyle}
@@ -514,11 +679,7 @@ function DealerNotifications() {
         </div>
 
         {/* Read filters */}
-        <div
-          className="d-flex flex-wrap gap-2 mb-3"
-          role="group"
-          aria-label="Notification read status"
-        >
+        <div className="d-flex flex-wrap gap-2 mb-3">
           {filters.map((filter) => (
             <button
               key={filter.label}
@@ -534,7 +695,8 @@ function DealerNotifications() {
                   activeFilter === filter.label
                     ? `1px solid ${gold}`
                     : "1px solid #393939",
-                color: activeFilter === filter.label ? lightGold : "#bbb",
+                color:
+                  activeFilter === filter.label ? lightGold : "#bbb",
                 borderRadius: "8px",
                 padding: "8px 13px",
               }}
@@ -576,7 +738,9 @@ function DealerNotifications() {
                         ? `1px solid ${gold}`
                         : "1px solid #393939",
                     color:
-                      activeCategory === category.value ? lightGold : "#bbb",
+                      activeCategory === category.value
+                        ? lightGold
+                        : "#bbb",
                     borderRadius: "8px",
                   }}
                 >
@@ -592,8 +756,7 @@ function DealerNotifications() {
           style={{ borderTop: "1px solid #303030" }}
         >
           <span className="small" style={{ color: muted }}>
-            Showing {filteredNotifications.length} of {notifications.length}{" "}
-            notifications
+            Showing {filteredNotifications.length} of {notifications.length} notifications
           </span>
 
           {activeCategory !== "All" && (
@@ -609,12 +772,22 @@ function DealerNotifications() {
           )}
         </div>
 
-        {/* Notification cards */}
-        {filteredNotifications.length > 0 ? (
+        {/* Loading */}
+        {loading ? (
+          <div className="text-center py-5">
+            <div
+              className="spinner-border"
+              role="status"
+              style={{ color: gold }}
+            />
+            <p className="small mt-3 mb-0" style={{ color: muted }}>
+              Loading your notifications...
+            </p>
+          </div>
+        ) : filteredNotifications.length > 0 ? (
           <div className="d-flex flex-column gap-3">
             {filteredNotifications.map((notification) => {
               const config = notificationConfig[notification.type];
-
               const Icon = config.Icon;
 
               return (
@@ -646,9 +819,11 @@ function DealerNotifications() {
                       <Icon size={21} />
                     </div>
 
-                    <div className="flex-grow-1 min-width-0">
+                    <div className="flex-grow-1" style={{ minWidth: 0 }}>
                       <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
-                        <h6 className="fw-bold mb-0">{notification.title}</h6>
+                        <h6 className="fw-bold mb-0">
+                          {notification.title}
+                        </h6>
 
                         {!notification.read && (
                           <span
@@ -665,10 +840,7 @@ function DealerNotifications() {
 
                       <p
                         className="small mb-2"
-                        style={{
-                          color: "#C5C5C5",
-                          lineHeight: 1.6,
-                        }}
+                        style={{ color: "#C5C5C5", lineHeight: 1.6 }}
                       >
                         {notification.message}
                       </p>
@@ -688,23 +860,22 @@ function DealerNotifications() {
                       </div>
 
                       <div className="d-flex flex-wrap align-items-center gap-2 mt-3">
-                        {notification.actionPath &&
-                          notification.actionLabel && (
-                            <Link
-                              to={notification.actionPath}
-                              onClick={() => markAsRead(notification.id)}
-                              className="btn btn-sm d-flex align-items-center gap-2"
-                              style={{
-                                background: "rgba(214,174,85,0.13)",
-                                color: lightGold,
-                                border: "1px solid rgba(214,174,85,0.25)",
-                                borderRadius: "7px",
-                              }}
-                            >
-                              {notification.actionLabel}
-                              <ExternalLink size={13} />
-                            </Link>
-                          )}
+                        {notification.actionPath && (
+                          <Link
+                            to={notification.actionPath}
+                            onClick={() => markAsRead(notification.id)}
+                            className="btn btn-sm d-flex align-items-center gap-2"
+                            style={{
+                              background: "rgba(214,174,85,0.13)",
+                              color: lightGold,
+                              border: "1px solid rgba(214,174,85,0.25)",
+                              borderRadius: "7px",
+                            }}
+                          >
+                            {notification.actionLabel || "View Details"}
+                            <ExternalLink size={13} />
+                          </Link>
+                        )}
 
                         {!notification.read && (
                           <button
@@ -833,13 +1004,13 @@ function DealerNotifications() {
             <h5 className="fw-bold mb-2">Clear All Notifications?</h5>
 
             <p className="small mb-4" style={{ color: muted }}>
-              This will remove all {notifications.length} notifications from
-              this dealer workspace. This action cannot be undone.
+              This will permanently delete all {notifications.length} notifications from your account.
             </p>
 
             <div className="d-flex justify-content-center gap-2">
               <button
                 type="button"
+                disabled={actionLoading}
                 onClick={() => setShowClearModal(false)}
                 className="btn"
                 style={{
@@ -853,6 +1024,7 @@ function DealerNotifications() {
 
               <button
                 type="button"
+                disabled={actionLoading}
                 onClick={clearAllNotifications}
                 className="btn fw-semibold d-flex align-items-center gap-2"
                 style={{
@@ -862,7 +1034,7 @@ function DealerNotifications() {
                 }}
               >
                 <Trash2 size={15} />
-                Clear Notifications
+                {actionLoading ? "Deleting..." : "Clear Notifications"}
               </button>
             </div>
           </div>

@@ -1,3 +1,4 @@
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import {
@@ -18,12 +19,43 @@ import {
   CalendarDays,
 } from "lucide-react";
 import gsap from "gsap";
+import { api } from "../../services/api";
 
 const gold = "#D6AE55";
 const lightGold = "#F2D58A";
 const muted = "#999999";
 
 type InquiryStatus = "New" | "Replied" | "In Progress" | "Closed";
+type BackendStatus = "NEW" | "REPLIED" | "IN_PROGRESS" | "CLOSED";
+
+interface BackendMessage {
+  id: number;
+  sender: number;
+  sender_name: string;
+  sender_role: string;
+  message: string;
+  created_at: string;
+}
+
+interface BackendInquiry {
+  id: number;
+  customer: number;
+  customer_name: string;
+  customer_email: string;
+  customer_phone: string | null;
+  dealer: number;
+  vehicle: number;
+  vehicle_name: string;
+  vehicle_price: number | string | null;
+  vehicle_photo: string | null;
+  vehicle_location: string;
+  subject: string;
+  status: BackendStatus;
+  is_read: boolean;
+  messages: BackendMessage[];
+  created_at: string;
+  updated_at: string;
+}
 
 interface InquiryMessage {
   id: number;
@@ -48,160 +80,6 @@ interface Inquiry {
   unread: boolean;
   messages: InquiryMessage[];
 }
-
-const initialInquiries: Inquiry[] = [
-  {
-    id: 1,
-    customer: "James Mwangi",
-    email: "james.mwangi@example.com",
-    phone: "+254 712 345 678",
-    location: "Nairobi, Kenya",
-    vehicle: "Toyota Land Cruiser Prado TX",
-    vehiclePrice: 8500000,
-    vehicleImage:
-      "https://images.unsplash.com/photo-1519641471654-76ce0107ad1b?w=700",
-    subject: "Vehicle availability and inspection",
-    message:
-      "Hello, I am interested in this Prado. Is it still available? I would also like to arrange a physical inspection this weekend.",
-    status: "New",
-    date: "Today, 10:42 AM",
-    unread: true,
-    messages: [
-      {
-        id: 1,
-        sender: "customer",
-        message:
-          "Hello, I am interested in this Prado. Is it still available? I would also like to arrange a physical inspection this weekend.",
-        date: "Today, 10:42 AM",
-      },
-    ],
-  },
-  {
-    id: 2,
-    customer: "Mary Wanjiku",
-    email: "mary.wanjiku@example.com",
-    phone: "+254 722 456 789",
-    location: "Thika, Kenya",
-    vehicle: "Mercedes-Benz C200 AMG",
-    vehiclePrice: 4200000,
-    vehicleImage:
-      "https://images.unsplash.com/photo-1618843479313-40f8afb4b4d8?w=700",
-    subject: "Negotiating the asking price",
-    message:
-      "I have viewed your listing and would like to know whether the price is negotiable. I am a serious buyer.",
-    status: "In Progress",
-    date: "Today, 9:15 AM",
-    unread: false,
-    messages: [
-      {
-        id: 1,
-        sender: "customer",
-        message:
-          "I have viewed your listing and would like to know whether the price is negotiable. I am a serious buyer.",
-        date: "Today, 9:15 AM",
-      },
-      {
-        id: 2,
-        sender: "dealer",
-        message:
-          "Thank you for your interest. We can discuss the price after you have inspected the vehicle.",
-        date: "Today, 9:40 AM",
-      },
-    ],
-  },
-  {
-    id: 3,
-    customer: "Peter Kamau",
-    email: "peter.kamau@example.com",
-    phone: "+254 733 567 890",
-    location: "Kisumu, Kenya",
-    vehicle: "BMW X5 xDrive40i",
-    vehiclePrice: 9800000,
-    vehicleImage:
-      "https://images.unsplash.com/photo-1555215695-3004980ad54e?w=700",
-    subject: "Request for more vehicle details",
-    message:
-      "Could you share more information about the service history, ownership and current condition of this BMW?",
-    status: "Replied",
-    date: "Yesterday, 3:28 PM",
-    unread: false,
-    messages: [
-      {
-        id: 1,
-        sender: "customer",
-        message:
-          "Could you share more information about the service history, ownership and current condition of this BMW?",
-        date: "Yesterday, 3:28 PM",
-      },
-      {
-        id: 2,
-        sender: "dealer",
-        message:
-          "The vehicle has a documented service history and is in good mechanical condition. We can share the records during an inspection.",
-        date: "Yesterday, 4:05 PM",
-      },
-    ],
-  },
-  {
-    id: 4,
-    customer: "Grace Achieng",
-    email: "grace.achieng@example.com",
-    phone: "+254 701 678 901",
-    location: "Eldoret, Kenya",
-    vehicle: "Mazda CX-5 2.0",
-    vehiclePrice: 2850000,
-    vehicleImage:
-      "https://images.unsplash.com/photo-1519641471654-76ce0107ad1b?w=700",
-    subject: "Booking a vehicle viewing",
-    message:
-      "I would like to book an appointment to view the Mazda. Please let me know which days are convenient.",
-    status: "New",
-    date: "Yesterday, 11:20 AM",
-    unread: true,
-    messages: [
-      {
-        id: 1,
-        sender: "customer",
-        message:
-          "I would like to book an appointment to view the Mazda. Please let me know which days are convenient.",
-        date: "Yesterday, 11:20 AM",
-      },
-    ],
-  },
-  {
-    id: 5,
-    customer: "Brian Otieno",
-    email: "brian.otieno@example.com",
-    phone: "+254 711 789 012",
-    location: "Nakuru, Kenya",
-    vehicle: "Volkswagen Golf GTI",
-    vehiclePrice: 2650000,
-    vehicleImage:
-      "https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=700",
-    subject: "Inquiry about payment options",
-    message:
-      "Do you accept payment through bank financing? I would like to understand the available payment arrangements.",
-    status: "Closed",
-    date: "Dec 10, 2026",
-    unread: false,
-    messages: [
-      {
-        id: 1,
-        sender: "customer",
-        message:
-          "Do you accept payment through bank financing? I would like to understand the available payment arrangements.",
-        date: "Dec 10, 2026",
-      },
-      {
-        id: 2,
-        sender: "dealer",
-        message:
-          "Yes, we can discuss financing arrangements with your preferred bank.",
-        date: "Dec 10, 2026",
-      },
-    ],
-  },
-];
 
 const statusStyles: Record<
   InquiryStatus,
@@ -233,15 +111,117 @@ function formatPrice(price: number) {
   return `KES ${price.toLocaleString("en-KE")}`;
 }
 
+function formatDate(value: string) {
+  if (!value) return "";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return value;
+
+  return date.toLocaleString("en-KE", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
+function mapStatus(status: BackendStatus): InquiryStatus {
+  const statuses: Record<BackendStatus, InquiryStatus> = {
+    NEW: "New",
+    REPLIED: "Replied",
+    IN_PROGRESS: "In Progress",
+    CLOSED: "Closed",
+  };
+
+  return statuses[status] ?? "New";
+}
+
+function mapBackendStatus(status: InquiryStatus): BackendStatus {
+  const statuses: Record<InquiryStatus, BackendStatus> = {
+    New: "NEW",
+    Replied: "REPLIED",
+    "In Progress": "IN_PROGRESS",
+    Closed: "CLOSED",
+  };
+
+  return statuses[status];
+}
+
+function mapInquiry(item: BackendInquiry): Inquiry {
+  const messages = (item.messages ?? []).map((message) => ({
+    id: message.id,
+    sender:
+      message.sender_role === "DEALER" ? "dealer" as const : "customer" as const,
+    message: message.message,
+    date: formatDate(message.created_at),
+  }));
+
+  const latestMessage = messages[messages.length - 1];
+
+  return {
+    id: item.id,
+    customer: item.customer_name || "Customer",
+    email: item.customer_email || "Not provided",
+    phone: item.customer_phone || "Not provided",
+    location: item.vehicle_location || "Location not provided",
+    vehicle: item.vehicle_name || "Vehicle",
+    vehiclePrice: Number(item.vehicle_price ?? 0),
+    vehicleImage: item.vehicle_photo || "",
+    subject: item.subject || "Vehicle inquiry",
+    message: latestMessage?.message || "No messages yet.",
+    status: mapStatus(item.status),
+    date: formatDate(item.updated_at || item.created_at),
+    unread: !item.is_read,
+    messages,
+  };
+}
+
+function getInquiryList(
+  response: BackendInquiry[] | { results?: BackendInquiry[] },
+): BackendInquiry[] {
+  if (Array.isArray(response)) return response;
+  return response.results ?? [];
+}
+
 function DealerInquiries() {
   const pageRef = useRef<HTMLDivElement | null>(null);
 
-  const [inquiries, setInquiries] = useState<Inquiry[]>(initialInquiries);
+  const [inquiries, setInquiries] = useState<Inquiry[]>([]);
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState("All");
   const [selectedInquiry, setSelectedInquiry] = useState<Inquiry | null>(null);
   const [reply, setReply] = useState("");
   const [showFilters, setShowFilters] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [error, setError] = useState("");
+
+  const loadInquiries = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const response = await api.get<
+        BackendInquiry[] | { results?: BackendInquiry[] }
+      >("/inquiries/");
+
+      const data = getInquiryList(response).map(mapInquiry);
+
+      setInquiries(data);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load customer inquiries.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadInquiries();
+  }, []);
 
   useEffect(() => {
     const context = gsap.context(() => {
@@ -278,8 +258,9 @@ function DealerInquiries() {
       all: inquiries.length,
       new: inquiries.filter((item) => item.status === "New").length,
       replied: inquiries.filter((item) => item.status === "Replied").length,
-      inProgress: inquiries.filter((item) => item.status === "In Progress")
-        .length,
+      inProgress: inquiries.filter(
+        (item) => item.status === "In Progress",
+      ).length,
       closed: inquiries.filter((item) => item.status === "Closed").length,
     }),
     [inquiries],
@@ -305,46 +286,106 @@ function DealerInquiries() {
 
   const updateInquiry = (id: number, updates: Partial<Inquiry>) => {
     setInquiries((current) =>
-      current.map((item) => (item.id === id ? { ...item, ...updates } : item)),
+      current.map((item) =>
+        item.id === id ? { ...item, ...updates } : item,
+      ),
     );
 
     setSelectedInquiry((current) =>
-      current && current.id === id ? { ...current, ...updates } : current,
+      current && current.id === id
+        ? { ...current, ...updates }
+        : current,
     );
   };
 
-  const openInquiry = (inquiry: Inquiry) => {
-    updateInquiry(inquiry.id, { unread: false });
+  const openInquiry = async (inquiry: Inquiry) => {
     setSelectedInquiry({ ...inquiry, unread: false });
     setReply("");
+    setError("");
+
+    if (inquiry.unread) {
+      updateInquiry(inquiry.id, { unread: false });
+
+      try {
+        await api.patch(`/inquiries/${inquiry.id}/read/`, {});
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Could not mark this inquiry as read.",
+        );
+      }
+    }
   };
 
-  const sendReply = (event: FormEvent<HTMLFormElement>) => {
+  const sendReply = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!selectedInquiry || !reply.trim()) return;
+    if (!selectedInquiry || !reply.trim() || sending) return;
 
-    const newMessage: InquiryMessage = {
-      id: Date.now(),
-      sender: "dealer",
-      message: reply.trim(),
-      date: new Date().toLocaleString(),
-    };
+    try {
+      setSending(true);
+      setError("");
 
-    const updatedMessages = [...selectedInquiry.messages, newMessage];
+      const response = await api.post<BackendMessage>(
+        `/inquiries/${selectedInquiry.id}/messages/`,
+        { message: reply.trim() },
+      );
 
-    updateInquiry(selectedInquiry.id, {
-      messages: updatedMessages,
-      status: "Replied",
-      unread: false,
-    });
+      const newMessage: InquiryMessage = {
+        id: response.id,
+        sender: "dealer",
+        message: response.message,
+        date: formatDate(response.created_at),
+      };
 
-    setReply("");
+      const updatedMessages = [
+        ...selectedInquiry.messages,
+        newMessage,
+      ];
+
+      updateInquiry(selectedInquiry.id, {
+        messages: updatedMessages,
+        message: newMessage.message,
+        date: newMessage.date,
+        status: "Replied",
+        unread: false,
+      });
+
+      setReply("");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to send your reply.",
+      );
+    } finally {
+      setSending(false);
+    }
   };
 
-  const changeStatus = (status: InquiryStatus) => {
-    if (!selectedInquiry) return;
-    updateInquiry(selectedInquiry.id, { status });
+  const changeStatus = async (status: InquiryStatus) => {
+    if (!selectedInquiry || updatingStatus) return;
+
+    try {
+      setUpdatingStatus(true);
+      setError("");
+
+      await api.patch(
+        `/inquiries/${selectedInquiry.id}/status/`,
+        { status: mapBackendStatus(status) },
+      );
+
+      updateInquiry(selectedInquiry.id, { status });
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to update inquiry status.",
+      );
+    } finally {
+      setUpdatingStatus(false);
+    }
   };
 
   const statCards = [
@@ -402,7 +443,6 @@ function DealerInquiries() {
 
   return (
     <div ref={pageRef} className="dealer-inquiries-page text-white">
-      {/* Page header */}
       <div className="dealer-inquiries-header mb-4">
         <div
           className="small fw-bold mb-2"
@@ -436,7 +476,6 @@ function DealerInquiries() {
         </div>
       </div>
 
-      {/* Statistics */}
       <div className="row g-3 mb-4">
         {statCards.map((stat) => {
           const Icon = stat.icon;
@@ -473,7 +512,6 @@ function DealerInquiries() {
         })}
       </div>
 
-      {/* Inquiries content */}
       <section
         className="dealer-inquiries-content p-3 p-lg-4"
         style={panelStyle}
@@ -502,7 +540,6 @@ function DealerInquiries() {
           </button>
         </div>
 
-        {/* Search */}
         <div className="row g-3 mb-3">
           <div className="col-12 col-lg-8">
             <div className="input-group">
@@ -545,7 +582,6 @@ function DealerInquiries() {
           </div>
         </div>
 
-        {/* Filter options */}
         {showFilters && (
           <div
             className="d-flex flex-wrap gap-2 p-3 mb-3"
@@ -570,7 +606,8 @@ function DealerInquiries() {
                     activeFilter === filter.label
                       ? `1px solid ${gold}`
                       : "1px solid #393939",
-                  color: activeFilter === filter.label ? lightGold : "#bbb",
+                  color:
+                    activeFilter === filter.label ? lightGold : "#bbb",
                   borderRadius: "8px",
                 }}
               >
@@ -581,7 +618,6 @@ function DealerInquiries() {
           </div>
         )}
 
-        {/* Status tabs */}
         <div
           className="d-flex flex-nowrap gap-2 overflow-auto pb-3 mb-2"
           style={{ scrollbarWidth: "thin" }}
@@ -601,7 +637,8 @@ function DealerInquiries() {
                   activeFilter === filter.label
                     ? `1px solid ${gold}`
                     : "1px solid #383838",
-                color: activeFilter === filter.label ? lightGold : muted,
+                color:
+                  activeFilter === filter.label ? lightGold : muted,
                 borderRadius: "8px",
                 padding: "8px 13px",
               }}
@@ -610,7 +647,8 @@ function DealerInquiries() {
               <span
                 className="ms-2"
                 style={{
-                  color: activeFilter === filter.label ? lightGold : "#777",
+                  color:
+                    activeFilter === filter.label ? lightGold : "#777",
                 }}
               >
                 {filter.count}
@@ -619,8 +657,33 @@ function DealerInquiries() {
           ))}
         </div>
 
-        {/* Inquiry list */}
-        {filteredInquiries.length > 0 ? (
+        {error && (
+          <div
+            className="alert alert-danger d-flex align-items-center justify-content-between gap-2"
+            role="alert"
+          >
+            <span>{error}</span>
+            <button
+              type="button"
+              className="btn-close"
+              onClick={() => setError("")}
+              aria-label="Dismiss"
+            />
+          </div>
+        )}
+
+        {loading ? (
+          <div className="text-center py-5">
+            <div
+              className="spinner-border"
+              style={{ color: gold }}
+              role="status"
+            />
+            <p className="small mt-3 mb-0" style={{ color: muted }}>
+              Loading customer inquiries...
+            </p>
+          </div>
+        ) : filteredInquiries.length > 0 ? (
           <div className="d-flex flex-column gap-3">
             {filteredInquiries.map((inquiry) => {
               const statusStyle = statusStyles[inquiry.status];
@@ -656,7 +719,9 @@ function DealerInquiries() {
 
                       <div className="flex-grow-1 min-width-0">
                         <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
-                          <h6 className="fw-bold mb-0">{inquiry.customer}</h6>
+                          <h6 className="fw-bold mb-0">
+                            {inquiry.customer}
+                          </h6>
 
                           {inquiry.unread && (
                             <span
@@ -675,7 +740,10 @@ function DealerInquiries() {
                           {inquiry.subject}
                         </p>
 
-                        <p className="small mb-3" style={{ color: "#C5C5C5" }}>
+                        <p
+                          className="small mb-3"
+                          style={{ color: "#C5C5C5" }}
+                        >
                           {inquiry.message}
                         </p>
 
@@ -715,7 +783,7 @@ function DealerInquiries() {
                       <button
                         type="button"
                         className="btn btn-sm d-flex align-items-center gap-2"
-                        onClick={() => openInquiry(inquiry)}
+                        onClick={() => void openInquiry(inquiry)}
                         style={{
                           background: gold,
                           color: "#111",
@@ -734,16 +802,25 @@ function DealerInquiries() {
           </div>
         ) : (
           <div className="text-center py-5">
-            <MessageCircle size={38} color="#666" className="mb-3" />
-            <h6 className="fw-bold mb-2">No inquiries found</h6>
+            <MessageCircle
+              size={38}
+              color="#666"
+              className="mb-3"
+            />
+            <h6 className="fw-bold mb-2">
+              {inquiries.length === 0
+                ? "No customer inquiries yet"
+                : "No inquiries found"}
+            </h6>
             <p className="small mb-0" style={{ color: muted }}>
-              Try another search term or select a different status.
+              {inquiries.length === 0
+                ? "Customer inquiries about your active vehicles will appear here."
+                : "Try another search term or select a different status."}
             </p>
           </div>
         )}
       </section>
 
-      {/* Conversation modal */}
       {selectedInquiry && (
         <div
           className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-2 p-md-3"
@@ -769,7 +846,6 @@ function DealerInquiries() {
               overflow: "hidden",
             }}
           >
-            {/* Modal header */}
             <div
               className="d-flex align-items-center justify-content-between gap-3 p-3 p-md-4"
               style={{ borderBottom: "1px solid #303030" }}
@@ -798,7 +874,9 @@ function DealerInquiries() {
                 </div>
 
                 <div>
-                  <h6 className="fw-bold mb-1">{selectedInquiry.customer}</h6>
+                  <h6 className="fw-bold mb-1">
+                    {selectedInquiry.customer}
+                  </h6>
                   <small style={{ color: muted }}>
                     {selectedInquiry.vehicle}
                   </small>
@@ -815,7 +893,6 @@ function DealerInquiries() {
               </button>
             </div>
 
-            {/* Customer and vehicle information */}
             <div
               className="p-3"
               style={{
@@ -855,16 +932,32 @@ function DealerInquiries() {
                       borderRadius: "10px",
                     }}
                   >
-                    <img
-                      src={selectedInquiry.vehicleImage}
-                      alt={selectedInquiry.vehicle}
-                      style={{
-                        width: 76,
-                        height: 58,
-                        objectFit: "cover",
-                        borderRadius: "7px",
-                      }}
-                    />
+                    {selectedInquiry.vehicleImage ? (
+                      <img
+                        src={selectedInquiry.vehicleImage}
+                        alt={selectedInquiry.vehicle}
+                        style={{
+                          width: 76,
+                          height: 58,
+                          objectFit: "cover",
+                          borderRadius: "7px",
+                        }}
+                      />
+                    ) : (
+                      <div
+                        className="d-flex align-items-center justify-content-center"
+                        style={{
+                          width: 76,
+                          height: 58,
+                          background: "#252525",
+                          borderRadius: "7px",
+                          color: muted,
+                        }}
+                      >
+                        <CarFront size={25} />
+                      </div>
+                    )}
+
                     <div>
                       <small className="d-block" style={{ color: muted }}>
                         Listed vehicle
@@ -888,8 +981,11 @@ function DealerInquiries() {
                 <select
                   className="form-select form-select-sm"
                   value={selectedInquiry.status}
+                  disabled={updatingStatus}
                   onChange={(event) =>
-                    changeStatus(event.target.value as InquiryStatus)
+                    void changeStatus(
+                      event.target.value as InquiryStatus,
+                    )
                   }
                   style={{
                     ...inputStyle,
@@ -902,10 +998,15 @@ function DealerInquiries() {
                   <option value="In Progress">In Progress</option>
                   <option value="Closed">Closed</option>
                 </select>
+
+                {updatingStatus && (
+                  <small style={{ color: muted }}>
+                    Updating...
+                  </small>
+                )}
               </div>
             </div>
 
-            {/* Conversation messages */}
             <div
               className="flex-grow-1 p-3 p-md-4 overflow-auto"
               style={{ minHeight: "160px" }}
@@ -958,7 +1059,9 @@ function DealerInquiries() {
                             color: isDealer ? lightGold : "#ddd",
                           }}
                         >
-                          {isDealer ? "You · Dealer" : selectedInquiry.customer}
+                          {isDealer
+                            ? "You · Dealer"
+                            : selectedInquiry.customer}
                         </small>
 
                         <p
@@ -974,7 +1077,10 @@ function DealerInquiries() {
 
                         <small
                           className="d-block text-end"
-                          style={{ color: muted, fontSize: "0.68rem" }}
+                          style={{
+                            color: muted,
+                            fontSize: "0.68rem",
+                          }}
                         >
                           {message.date}
                         </small>
@@ -985,7 +1091,6 @@ function DealerInquiries() {
               </div>
             </div>
 
-            {/* Reply composer */}
             <form
               onSubmit={sendReply}
               className="p-3"
@@ -1002,7 +1107,8 @@ function DealerInquiries() {
                   <button
                     type="button"
                     className="btn btn-sm"
-                    onClick={() => changeStatus("In Progress")}
+                    disabled={updatingStatus}
+                    onClick={() => void changeStatus("In Progress")}
                     style={{
                       background: "rgba(214,174,85,0.15)",
                       color: lightGold,
@@ -1033,17 +1139,17 @@ function DealerInquiries() {
 
                     <button
                       type="submit"
-                      disabled={!reply.trim()}
+                      disabled={!reply.trim() || sending}
                       className="btn d-flex align-items-center gap-2 fw-semibold"
                       style={{
                         background: gold,
                         color: "#111",
                         borderRadius: "8px",
-                        opacity: reply.trim() ? 1 : 0.5,
+                        opacity: reply.trim() && !sending ? 1 : 0.5,
                       }}
                     >
                       <Send size={15} />
-                      Send Reply
+                      {sending ? "Sending..." : "Send Reply"}
                     </button>
                   </div>
                 </>

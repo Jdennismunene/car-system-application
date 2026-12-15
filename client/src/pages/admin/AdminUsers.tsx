@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Search,
   Users,
@@ -6,9 +6,6 @@ import {
   Building2,
   CarFront,
   Eye,
-  Ban,
-  CheckCircle2,
-  Trash2,
   X,
   ChevronLeft,
   ChevronRight,
@@ -17,13 +14,17 @@ import {
   CalendarDays,
   ShieldCheck,
   Filter,
+  RefreshCw,
+  AlertCircle,
 } from "lucide-react";
+import type { CSSProperties, ReactNode } from "react";
 import gsap from "gsap";
+import { api } from "../../services/api";
 
 const gold = "#D6AE55";
 
 type UserRole = "Customer" | "Dealer" | "Driver";
-type UserStatus = "Active" | "Suspended" | "Pending";
+type UserStatus = "Active" | "Suspended";
 
 type AdminUser = {
   id: number;
@@ -36,130 +37,23 @@ type AdminUser = {
   location: string;
 };
 
-const initialUsers: AdminUser[] = [
-  {
-    id: 1,
-    name: "James Mwangi",
-    email: "james@example.com",
-    phone: "+254 712 345 678",
-    role: "Customer",
-    status: "Active",
-    joined: "2026-11-12",
-    location: "Nairobi",
-  },
-  {
-    id: 2,
-    name: "Grace Wanjiku",
-    email: "grace@example.com",
-    phone: "+254 723 456 789",
-    role: "Dealer",
-    status: "Active",
-    joined: "2026-10-24",
-    location: "Nakuru",
-  },
-  {
-    id: 3,
-    name: "Peter Kamau",
-    email: "peter@example.com",
-    phone: "+254 734 567 890",
-    role: "Driver",
-    status: "Pending",
-    joined: "2026-12-01",
-    location: "Thika",
-  },
-  {
-    id: 4,
-    name: "Mary Njeri",
-    email: "mary@example.com",
-    phone: "+254 745 678 901",
-    role: "Customer",
-    status: "Active",
-    joined: "2026-09-15",
-    location: "Kutus",
-  },
-  {
-    id: 5,
-    name: "AutoWorld Kenya",
-    email: "sales@autoworld.co.ke",
-    phone: "+254 756 789 012",
-    role: "Dealer",
-    status: "Suspended",
-    joined: "2026-08-18",
-    location: "Mombasa",
-  },
-  {
-    id: 6,
-    name: "David Otieno",
-    email: "david@example.com",
-    phone: "+254 767 890 123",
-    role: "Driver",
-    status: "Active",
-    joined: "2026-11-29",
-    location: "Eldoret",
-  },
-  {
-    id: 7,
-    name: "Sarah Achieng",
-    email: "sarah@example.com",
-    phone: "+254 778 901 234",
-    role: "Customer",
-    status: "Pending",
-    joined: "2026-12-03",
-    location: "Kisumu",
-  },
-  {
-    id: 8,
-    name: "Prime Motors",
-    email: "info@primemotors.co.ke",
-    phone: "+254 789 012 345",
-    role: "Dealer",
-    status: "Active",
-    joined: "2026-07-20",
-    location: "Nairobi",
-  },
-  {
-    id: 9,
-    name: "Brian Kiptoo",
-    email: "brian@example.com",
-    phone: "+254 790 123 456",
-    role: "Driver",
-    status: "Active",
-    joined: "2026-10-09",
-    location: "Kericho",
-  },
-  {
-    id: 10,
-    name: "Lucy Wambui",
-    email: "lucy@example.com",
-    phone: "+254 701 234 567",
-    role: "Customer",
-    status: "Suspended",
-    joined: "2026-09-28",
-    location: "Nyeri",
-  },
-  {
-    id: 11,
-    name: "Elite Cars Ltd",
-    email: "hello@elitecars.co.ke",
-    phone: "+254 702 345 678",
-    role: "Dealer",
-    status: "Pending",
-    joined: "2026-12-05",
-    location: "Nairobi",
-  },
-  {
-    id: 12,
-    name: "Samuel Maina",
-    email: "samuel@example.com",
-    phone: "+254 703 456 789",
-    role: "Driver",
-    status: "Active",
-    joined: "2026-11-05",
-    location: "Embu",
-  },
-];
+type AdminUserApi = {
+  id: number;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  role: "CUSTOMER" | "DEALER" | "DRIVER";
+  is_active: boolean;
+  date_joined: string;
+};
 
-const statusStyles: Record<UserStatus, React.CSSProperties> = {
+type AdminUsersResponse =
+  | AdminUserApi[]
+  | {
+      results: AdminUserApi[];
+    };
+
+const statusStyles: Record<UserStatus, CSSProperties> = {
   Active: {
     color: "#65D6A0",
     background: "rgba(46, 204, 113, 0.12)",
@@ -170,14 +64,9 @@ const statusStyles: Record<UserStatus, React.CSSProperties> = {
     background: "rgba(231, 76, 60, 0.12)",
     border: "1px solid rgba(231, 76, 60, 0.2)",
   },
-  Pending: {
-    color: "#E8C56C",
-    background: "rgba(214, 174, 85, 0.12)",
-    border: "1px solid rgba(214, 174, 85, 0.2)",
-  },
 };
 
-const roleStyles: Record<UserRole, { color: string; icon: React.ReactNode }> = {
+const roleStyles: Record<UserRole, { color: string; icon: ReactNode }> = {
   Customer: {
     color: "#8AB4F8",
     icon: <UserRound size={13} />,
@@ -195,16 +84,84 @@ const roleStyles: Record<UserRole, { color: string; icon: React.ReactNode }> = {
 const AdminUsers = () => {
   const pageRef = useRef<HTMLDivElement>(null);
 
-  const [users, setUsers] = useState<AdminUser[]>(initialUsers);
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [fetchError, setFetchError] = useState("");
+
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedUser, setSelectedUser] = useState<AdminUser | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<AdminUser | null>(null);
 
   const itemsPerPage = 8;
 
+  // Fetch actual accounts from the Django database.
+  const fetchUsers = useCallback(async (showRefresh = false) => {
+    if (showRefresh) {
+      setRefreshing(true);
+    }
+
+    try {
+      setFetchError("");
+
+      const response = await api.get<AdminUsersResponse>(
+        "/accounts/admin/users/",
+      );
+
+      const records = Array.isArray(response) ? response : response.results;
+
+      const mappedUsers: AdminUser[] = records.map((user) => ({
+        id: user.id,
+        name: user.full_name,
+        email: user.email,
+        phone: user.phone || "Not provided",
+        role:
+          user.role === "CUSTOMER"
+            ? "Customer"
+            : user.role === "DEALER"
+              ? "Dealer"
+              : "Driver",
+        status: user.is_active ? "Active" : "Suspended",
+        joined: user.date_joined,
+        location: "Not provided",
+      }));
+
+      setUsers(mappedUsers);
+    } catch (error) {
+      console.error("Failed to fetch admin users:", error);
+
+      setFetchError(
+        "Unable to load registered users. Check your backend connection and administrator permissions.",
+      );
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  // Initial fetch and automatic refresh every 15 seconds.
+  useEffect(() => {
+    fetchUsers();
+
+    const interval = window.setInterval(() => {
+      fetchUsers();
+    }, 15000);
+
+    const handleFocus = () => {
+      fetchUsers();
+    };
+
+    window.addEventListener("focus", handleFocus);
+
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [fetchUsers]);
+
+  // Page entrance animations.
   useEffect(() => {
     const ctx = gsap.context(() => {
       gsap.from(".admin-users-header", {
@@ -235,9 +192,10 @@ const AdminUsers = () => {
     return () => ctx.revert();
   }, []);
 
+  // Search and filter.
   const filteredUsers = useMemo(() => {
     return users.filter((user) => {
-      const query = search.toLowerCase();
+      const query = search.toLowerCase().trim();
 
       const matchesSearch =
         user.name.toLowerCase().includes(query) ||
@@ -273,38 +231,18 @@ const AdminUsers = () => {
     }
   }, [currentPage, totalPages]);
 
-  const counts = {
-    total: users.length,
-    customers: users.filter((user) => user.role === "Customer").length,
-    dealers: users.filter((user) => user.role === "Dealer").length,
-    drivers: users.filter((user) => user.role === "Driver").length,
-  };
-
-  const toggleStatus = (id: number) => {
-    setUsers((previous) =>
-      previous.map((user) => {
-        if (user.id !== id) return user;
-
-        return {
-          ...user,
-          status: user.status === "Suspended" ? "Active" : "Suspended",
-        };
-      }),
-    );
-
-    setSelectedUser(null);
-  };
-
-  const confirmDelete = () => {
-    if (!deleteTarget) return;
-
-    setUsers((previous) =>
-      previous.filter((user) => user.id !== deleteTarget.id),
-    );
-
-    setDeleteTarget(null);
-    setSelectedUser(null);
-  };
+  // Statistics are calculated from the actual database records.
+  const counts = useMemo(
+    () => ({
+      total: users.length,
+      customers: users.filter((user) => user.role === "Customer").length,
+      dealers: users.filter((user) => user.role === "Dealer").length,
+      drivers: users.filter((user) => user.role === "Driver").length,
+      active: users.filter((user) => user.status === "Active").length,
+      suspended: users.filter((user) => user.status === "Suspended").length,
+    }),
+    [users],
+  );
 
   const statCards = [
     {
@@ -333,6 +271,20 @@ const AdminUsers = () => {
     },
   ];
 
+  const formatDate = (date: string) => {
+    const parsedDate = new Date(date);
+
+    if (Number.isNaN(parsedDate.getTime())) {
+      return "Not available";
+    }
+
+    return parsedDate.toLocaleDateString("en-KE", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  };
+
   return (
     <div
       ref={pageRef}
@@ -348,7 +300,11 @@ const AdminUsers = () => {
         <div>
           <div
             className="d-flex align-items-center gap-2 mb-2"
-            style={{ color: gold, fontSize: 12, letterSpacing: 2 }}
+            style={{
+              color: gold,
+              fontSize: 12,
+              letterSpacing: 2,
+            }}
           >
             <ShieldCheck size={15} />
             ADMINISTRATION / USERS
@@ -361,19 +317,90 @@ const AdminUsers = () => {
           </p>
         </div>
 
-        <div
-          className="d-flex align-items-center gap-2 px-3 py-2 rounded-3"
-          style={{
-            background: "#171717",
-            border: "1px solid #292929",
-            fontSize: 12,
-            color: "#BDBDBD",
-          }}
-        >
-          <Users size={15} color={gold} />
-          {counts.total} registered accounts
+        <div className="d-flex flex-wrap align-items-center gap-2">
+          <div
+            className="d-flex align-items-center gap-2 px-3 py-2 rounded-3"
+            style={{
+              background: "#171717",
+              border: "1px solid #292929",
+              fontSize: 12,
+              color: "#BDBDBD",
+            }}
+          >
+            <Users size={15} color={gold} />
+            {counts.total} registered accounts
+          </div>
+
+          <button
+            type="button"
+            className="btn d-flex align-items-center gap-2"
+            onClick={() => fetchUsers(true)}
+            disabled={refreshing || loading}
+            style={{
+              background: "rgba(214,174,85,0.12)",
+              border: "1px solid rgba(214,174,85,0.3)",
+              color: gold,
+              fontSize: 12,
+            }}
+          >
+            <RefreshCw
+              size={14}
+              className={refreshing ? "spinner-border-sm" : ""}
+            />
+            {refreshing ? "Refreshing..." : "Refresh"}
+          </button>
         </div>
       </div>
+
+      {/* Loading */}
+      {loading && (
+        <div
+          className="text-center py-5 rounded-4 mb-4"
+          style={{
+            background: "#151515",
+            border: "1px solid #292929",
+          }}
+        >
+          <div
+            className="spinner-border"
+            role="status"
+            style={{ color: gold }}
+          />
+          <p className="text-secondary mt-3 mb-0" style={{ fontSize: 13 }}>
+            Loading registered users from CaRz database...
+          </p>
+        </div>
+      )}
+
+      {/* Error */}
+      {fetchError && (
+        <div
+          className="d-flex flex-wrap justify-content-between align-items-center gap-3 p-3 rounded-3 mb-4"
+          style={{
+            background: "rgba(231,76,60,0.1)",
+            border: "1px solid rgba(231,76,60,0.3)",
+            color: "#FF8585",
+          }}
+        >
+          <div className="d-flex align-items-center gap-2">
+            <AlertCircle size={18} />
+            <span style={{ fontSize: 13 }}>{fetchError}</span>
+          </div>
+
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => fetchUsers(true)}
+            style={{
+              background: "#A83232",
+              color: "#FFF",
+              fontSize: 12,
+            }}
+          >
+            Try Again
+          </button>
+        </div>
+      )}
 
       {/* Statistics */}
       <div className="row g-3 mb-4">
@@ -402,7 +429,7 @@ const AdminUsers = () => {
                 </div>
               </div>
 
-              <h3 className="fw-bold mb-0">{stat.value}</h3>
+              <h3 className="fw-bold mb-0">{loading ? "—" : stat.value}</h3>
 
               <small className="text-secondary">Registered accounts</small>
             </div>
@@ -422,7 +449,7 @@ const AdminUsers = () => {
           <div>
             <h5 className="fw-bold mb-1">Platform Users</h5>
             <p className="text-secondary mb-0" style={{ fontSize: 12 }}>
-              Search, review and manage registered accounts.
+              Search and review accounts registered on CaRz.
             </p>
           </div>
 
@@ -465,6 +492,7 @@ const AdminUsers = () => {
 
               {search && (
                 <button
+                  type="button"
                   className="btn p-0"
                   onClick={() => setSearch("")}
                   aria-label="Clear search"
@@ -523,13 +551,13 @@ const AdminUsers = () => {
             >
               <option value="All">All Statuses</option>
               <option value="Active">Active</option>
-              <option value="Pending">Pending</option>
               <option value="Suspended">Suspended</option>
             </select>
           </div>
 
           <div className="col-12 col-lg-1">
             <button
+              type="button"
               className="btn w-100 h-100"
               onClick={() => {
                 setSearch("");
@@ -571,141 +599,116 @@ const AdminUsers = () => {
             </thead>
 
             <tbody>
-              {paginatedUsers.map((user) => (
-                <tr
-                  key={user.id}
-                  style={{
-                    borderBottom: "1px solid #252525",
-                    color: "#EAEAEA",
-                    fontSize: 12,
-                  }}
-                >
-                  <td className="py-3">
-                    <div className="d-flex align-items-center gap-2">
-                      <div
-                        className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
-                        style={{
-                          width: 38,
-                          height: 38,
-                          background: "rgba(214,174,85,0.13)",
-                          color: gold,
-                          fontWeight: 700,
-                        }}
-                      >
-                        {user.name.charAt(0).toUpperCase()}
-                      </div>
-
-                      <div>
-                        <div className="fw-semibold text-nowrap">
-                          {user.name}
+              {!loading &&
+                paginatedUsers.map((user) => (
+                  <tr
+                    key={user.id}
+                    style={{
+                      borderBottom: "1px solid #252525",
+                      color: "#EAEAEA",
+                      fontSize: 12,
+                    }}
+                  >
+                    <td className="py-3">
+                      <div className="d-flex align-items-center gap-2">
+                        <div
+                          className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
+                          style={{
+                            width: 38,
+                            height: 38,
+                            background: "rgba(214,174,85,0.13)",
+                            color: gold,
+                            fontWeight: 700,
+                          }}
+                        >
+                          {user.name.charAt(0).toUpperCase()}
                         </div>
-                        <small className="text-secondary">
-                          {user.location}
-                        </small>
+
+                        <div>
+                          <div className="fw-semibold text-nowrap">
+                            {user.name}
+                          </div>
+                          <small className="text-secondary">
+                            {user.location}
+                          </small>
+                        </div>
                       </div>
-                    </div>
-                  </td>
+                    </td>
 
-                  <td className="py-3">
-                    <div className="text-nowrap">{user.email}</div>
-                    <small className="text-secondary">{user.phone}</small>
-                  </td>
+                    <td className="py-3">
+                      <div className="text-nowrap">{user.email}</div>
+                      <small className="text-secondary">{user.phone}</small>
+                    </td>
 
-                  <td className="py-3">
-                    <span
-                      className="d-inline-flex align-items-center gap-1"
-                      style={{
-                        color: roleStyles[user.role].color,
-                        fontSize: 11,
-                      }}
-                    >
-                      {roleStyles[user.role].icon}
-                      {user.role}
-                    </span>
-                  </td>
-
-                  <td className="py-3 text-nowrap text-secondary">
-                    {new Date(user.joined).toLocaleDateString("en-KE", {
-                      day: "2-digit",
-                      month: "short",
-                      year: "numeric",
-                    })}
-                  </td>
-
-                  <td className="py-3">
-                    <span
-                      className="px-2 py-1 rounded-pill"
-                      style={{
-                        ...statusStyles[user.status],
-                        fontSize: 10,
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {user.status}
-                    </span>
-                  </td>
-
-                  <td className="py-3">
-                    <div className="d-flex justify-content-end gap-2">
-                      <button
-                        className="btn p-2"
-                        title="View user"
-                        onClick={() => setSelectedUser(user)}
+                    <td className="py-3">
+                      <span
+                        className="d-inline-flex align-items-center gap-1"
                         style={{
-                          background: "#242424",
-                          color: gold,
-                          border: "1px solid #383838",
+                          color: roleStyles[user.role].color,
+                          fontSize: 11,
                         }}
                       >
-                        <Eye size={15} />
-                      </button>
+                        {roleStyles[user.role].icon}
+                        {user.role}
+                      </span>
+                    </td>
 
-                      <button
-                        className="btn p-2"
-                        title={
-                          user.status === "Suspended"
-                            ? "Reactivate user"
-                            : "Suspend user"
-                        }
-                        onClick={() => toggleStatus(user.id)}
+                    <td className="py-3 text-nowrap text-secondary">
+                      {formatDate(user.joined)}
+                    </td>
+
+                    <td className="py-3">
+                      <span
+                        className="px-2 py-1 rounded-pill"
                         style={{
-                          background: "#242424",
-                          color:
-                            user.status === "Suspended" ? "#65D6A0" : "#FF8585",
-                          border: "1px solid #383838",
+                          ...statusStyles[user.status],
+                          fontSize: 10,
+                          whiteSpace: "nowrap",
                         }}
                       >
-                        {user.status === "Suspended" ? (
-                          <CheckCircle2 size={15} />
-                        ) : (
-                          <Ban size={15} />
-                        )}
-                      </button>
+                        {user.status}
+                      </span>
+                    </td>
 
-                      <button
-                        className="btn p-2"
-                        title="Delete user"
-                        onClick={() => setDeleteTarget(user)}
-                        style={{
-                          background: "#242424",
-                          color: "#FF8585",
-                          border: "1px solid #383838",
-                        }}
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                    <td className="py-3">
+                      <div className="d-flex justify-content-end">
+                        <button
+                          type="button"
+                          className="btn p-2"
+                          title="View user"
+                          onClick={() => setSelectedUser(user)}
+                          style={{
+                            background: "#242424",
+                            color: gold,
+                            border: "1px solid #383838",
+                          }}
+                        >
+                          <Eye size={15} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
 
-              {paginatedUsers.length === 0 && (
+              {!loading && paginatedUsers.length === 0 && (
                 <tr>
                   <td colSpan={6} className="text-center py-5">
                     <Users size={30} color="#666" className="mb-2" />
                     <p className="text-secondary mb-0">
-                      No users match your search.
+                      {fetchError
+                        ? "Users could not be loaded."
+                        : users.length === 0
+                          ? "No registered users found."
+                          : "No users match your search."}
                     </p>
+                  </td>
+                </tr>
+              )}
+
+              {loading && (
+                <tr>
+                  <td colSpan={6} className="text-center py-4 text-secondary">
+                    Loading accounts...
                   </td>
                 </tr>
               )}
@@ -727,6 +730,7 @@ const AdminUsers = () => {
 
           <div className="d-flex align-items-center gap-2">
             <button
+              type="button"
               className="btn p-2"
               disabled={currentPage === 1}
               onClick={() => setCurrentPage((page) => page - 1)}
@@ -744,6 +748,7 @@ const AdminUsers = () => {
             </span>
 
             <button
+              type="button"
               className="btn p-2"
               disabled={currentPage === totalPages}
               onClick={() => setCurrentPage((page) => page + 1)}
@@ -783,6 +788,7 @@ const AdminUsers = () => {
               <h5 className="fw-bold mb-0">User Details</h5>
 
               <button
+                type="button"
                 className="btn p-1"
                 onClick={() => setSelectedUser(null)}
                 style={{ color: "#AAA" }}
@@ -803,7 +809,7 @@ const AdminUsers = () => {
                   fontWeight: 700,
                 }}
               >
-                {selectedUser.name.charAt(0)}
+                {selectedUser.name.charAt(0).toUpperCase()}
               </div>
 
               <h5 className="fw-bold mb-1">{selectedUser.name}</h5>
@@ -827,7 +833,7 @@ const AdminUsers = () => {
               <div className="d-flex align-items-center gap-3">
                 <CalendarDays size={17} color={gold} />
                 <span style={{ fontSize: 13 }}>
-                  Joined {selectedUser.joined}
+                  Joined {formatDate(selectedUser.joined)}
                 </span>
               </div>
 
@@ -839,106 +845,18 @@ const AdminUsers = () => {
               </div>
             </div>
 
-            <div className="d-flex gap-2 mt-4">
-              <button
-                className="btn flex-grow-1"
-                onClick={() => toggleStatus(selectedUser.id)}
-                style={{
-                  background:
-                    selectedUser.status === "Suspended" ? "#1C4934" : "#512727",
-                  color: "#FFF",
-                  fontSize: 12,
-                }}
-              >
-                {selectedUser.status === "Suspended"
-                  ? "Reactivate Account"
-                  : "Suspend Account"}
-              </button>
-
-              <button
-                className="btn"
-                onClick={() => {
-                  setDeleteTarget(selectedUser);
-                }}
-                style={{
-                  background: "#292020",
-                  color: "#FF8585",
-                  fontSize: 12,
-                }}
-              >
-                <Trash2 size={15} />
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Delete Confirmation */}
-      {deleteTarget && (
-        <div
-          className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
-          style={{
-            background: "rgba(0,0,0,0.82)",
-            backdropFilter: "blur(6px)",
-            zIndex: 2100,
-          }}
-          onClick={() => setDeleteTarget(null)}
-        >
-          <div
-            className="rounded-4 p-4 w-100"
-            style={{
-              maxWidth: 390,
-              background: "#191919",
-              border: "1px solid #383838",
-            }}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div
-              className="rounded-circle d-flex align-items-center justify-content-center mx-auto mb-3"
+            <button
+              type="button"
+              className="btn w-100 mt-4"
+              onClick={() => setSelectedUser(null)}
               style={{
-                width: 50,
-                height: 50,
-                background: "rgba(231,76,60,0.13)",
-                color: "#FF8585",
+                background: "#292929",
+                color: "#DDD",
+                fontSize: 12,
               }}
             >
-              <Trash2 size={22} />
-            </div>
-
-            <h5 className="fw-bold text-center mb-2">Delete User?</h5>
-
-            <p
-              className="text-secondary text-center mb-4"
-              style={{ fontSize: 13 }}
-            >
-              Are you sure you want to delete{" "}
-              <strong className="text-white">{deleteTarget.name}</strong>? This
-              action cannot be undone.
-            </p>
-
-            <div className="d-flex gap-2">
-              <button
-                className="btn flex-grow-1"
-                onClick={() => setDeleteTarget(null)}
-                style={{
-                  background: "#292929",
-                  color: "#DDD",
-                }}
-              >
-                Cancel
-              </button>
-
-              <button
-                className="btn flex-grow-1"
-                onClick={confirmDelete}
-                style={{
-                  background: "#A83232",
-                  color: "#FFF",
-                }}
-              >
-                Delete User
-              </button>
-            </div>
+              Close
+            </button>
           </div>
         </div>
       )}

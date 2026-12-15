@@ -1,119 +1,34 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import {
-  LayoutDashboard,
-  Users,
-  Building2,
-  CarFront,
-  Route,
-  CalendarDays,
-  ShieldCheck,
-  BarChart3,
-  Bell,
-  Settings,
-  Menu,
-  X,
-  ChevronRight,
-  Crown,
-  UserRound,
-} from "lucide-react";
+import { LayoutDashboard, Users, CarFront, Menu, X, Crown } from "lucide-react";
 import gsap from "gsap";
 
 const gold = "#D6AE55";
 const lightGold = "#F2D58A";
-const muted = "#999999";
 
 const navigation = [
   {
-    label: "OVERVIEW",
-    items: [
-      {
-        name: "Dashboard",
-        path: "/admin",
-        icon: LayoutDashboard,
-        end: true,
-      },
-    ],
+    name: "Dashboard",
+    path: "/admin",
+    icon: LayoutDashboard,
+    end: true,
   },
   {
-    label: "USER MANAGEMENT",
-    items: [
-      {
-        name: "All Users",
-        path: "/admin/users",
-        icon: Users,
-      },
-      {
-        name: "Dealers",
-        path: "/admin/dealers",
-        icon: Building2,
-      },
-      {
-        name: "Drivers",
-        path: "/admin/drivers",
-        icon: UserRound,
-      },
-    ],
+    name: "All Users",
+    path: "/admin/users",
+    icon: Users,
   },
   {
-    label: "MARKETPLACE",
-    items: [
-      {
-        name: "Vehicle Listings",
-        path: "/admin/vehicles",
-        icon: CarFront,
-      },
-      {
-        name: "Ride Bookings",
-        path: "/admin/rides",
-        icon: Route,
-      },
-      {
-        name: "Car Rentals",
-        path: "/admin/rentals",
-        icon: CalendarDays,
-      },
-    ],
-  },
-  {
-    label: "PLATFORM MANAGEMENT",
-    items: [
-      {
-        name: "Verifications",
-        path: "/admin/verifications",
-        icon: ShieldCheck,
-      },
-      {
-        name: "Reports & Analytics",
-        path: "/admin/reports",
-        icon: BarChart3,
-      },
-      {
-        name: "Notifications",
-        path: "/admin/notifications",
-        icon: Bell,
-      },
-      {
-        name: "Settings",
-        path: "/admin/settings",
-        icon: Settings,
-      },
-    ],
+    name: "Vehicle Listings",
+    path: "/admin/vehicles",
+    icon: CarFront,
   },
 ];
 
 const pageTitles: Record<string, string> = {
-  "/admin": "Admin Overview",
-  "/admin/users": "User Management",
-  "/admin/dealers": "Dealer Management",
-  "/admin/drivers": "Driver Management",
+  "/admin": "Dashboard",
+  "/admin/users": "All Users",
   "/admin/vehicles": "Vehicle Listings",
-  "/admin/rides": "Ride Bookings",
-  "/admin/rentals": "Car Rentals",
-  "/admin/verifications": "Verification Centre",
-  "/admin/reports": "Reports & Analytics",
-  "/admin/notifications": "Notifications",
-  "/admin/settings": "Admin Settings",
 };
 
 function AdminDashboardLayout() {
@@ -121,14 +36,14 @@ function AdminDashboardLayout() {
   const pageRef = useRef<HTMLDivElement | null>(null);
   const location = useLocation();
 
-  const currentTitle = pageTitles[location.pathname] || "Admin Workspace";
+  const currentTitle = pageTitles[location.pathname] || "Admin Dashboard";
 
   useEffect(() => {
     const context = gsap.context(() => {
       gsap.from(".admin-page-content", {
         opacity: 0,
-        y: 15,
-        duration: 0.45,
+        y: 10,
+        duration: 0.35,
         ease: "power2.out",
       });
     }, pageRef);
@@ -144,20 +59,20 @@ function AdminDashboardLayout() {
     <>
       {/* Brand */}
       <div
-        className="d-flex align-items-center gap-3 px-4 py-4"
+        className="d-flex align-items-center gap-2 px-3 py-3"
         style={{ borderBottom: "1px solid #292929" }}
       >
         <div
           className="d-flex align-items-center justify-content-center flex-shrink-0"
           style={{
-            width: 43,
-            height: 43,
-            borderRadius: "12px",
+            width: 36,
+            height: 36,
+            borderRadius: 9,
             background: "linear-gradient(135deg, #F2D58A, #B88932)",
             color: "#111",
           }}
         >
-          <CarFront size={25} />
+          <CarFront size={21} />
         </div>
 
         <div className="flex-grow-1">
@@ -167,7 +82,13 @@ function AdminDashboardLayout() {
           >
             CaRz
           </h5>
-          <small style={{ color: muted, letterSpacing: "1.5px" }}>
+          <small
+            style={{
+              color: "#888",
+              fontSize: 9,
+              letterSpacing: "1.2px",
+            }}
+          >
             ADMIN PORTAL
           </small>
         </div>
@@ -179,103 +100,94 @@ function AdminDashboardLayout() {
           aria-label="Close navigation"
           style={{ color: "#fff" }}
         >
-          <X size={22} />
+          <X size={20} />
         </button>
       </div>
 
-      {/* Admin identity */}
+      {/* Admin Profile */}
       <div
-        className="mx-3 mt-4 mb-3 p-3 d-flex align-items-center gap-3"
+        className="mx-3 my-3 p-2 d-flex align-items-center gap-2"
         style={{
           background: "rgba(214,174,85,0.07)",
-          border: "1px solid rgba(214,174,85,0.16)",
-          borderRadius: "12px",
+          border: "1px solid rgba(214,174,85,0.15)",
+          borderRadius: 9,
         }}
       >
         <div
-          className="d-flex align-items-center justify-content-center flex-shrink-0"
+          className="d-flex align-items-center justify-content-center"
           style={{
-            width: 42,
-            height: 42,
+            width: 34,
+            height: 34,
             borderRadius: "50%",
             background: "linear-gradient(135deg, #F2D58A, #B88932)",
             color: "#111",
           }}
         >
-          <Crown size={20} />
+          <Crown size={17} />
         </div>
 
-        <div className="overflow-hidden">
-          <div className="fw-semibold text-white small">Platform Admin</div>
-          <small style={{ color: gold }}>Administrator</small>
+        <div>
+          <div className="text-white fw-semibold" style={{ fontSize: 12 }}>
+            Platform Admin
+          </div>
+          <small style={{ color: gold, fontSize: 10 }}>Administrator</small>
         </div>
       </div>
 
       {/* Navigation */}
-      <nav className="px-3 pb-4 flex-grow-1">
-        {navigation.map((group) => (
-          <div className="mb-4" key={group.label}>
-            <div
-              className="px-3 mb-2"
-              style={{
-                color: "#777",
-                fontSize: "10px",
-                fontWeight: 700,
-                letterSpacing: "1.5px",
-              }}
-            >
-              {group.label}
-            </div>
+      <nav className="px-3 flex-grow-1">
+        <small
+          className="d-block px-2 mb-2"
+          style={{
+            color: "#777",
+            fontSize: 9,
+            fontWeight: 700,
+            letterSpacing: "1.2px",
+          }}
+        >
+          MAIN MENU
+        </small>
 
-            <div className="d-flex flex-column gap-1">
-              {group.items.map((item) => {
-                const Icon = item.icon;
+        <div className="d-flex flex-column gap-1">
+          {navigation.map((item) => {
+            const Icon = item.icon;
 
-                return (
-                  <NavLink
-                    key={item.path}
-                    to={item.path}
-                    end={"end" in item ? item.end : false}
-                    onClick={() => setSidebarOpen(false)}
-                    className="text-decoration-none d-flex align-items-center gap-3 px-3 py-2"
-                    style={({ isActive }) => ({
-                      color: isActive ? lightGold : "#aaa",
-                      background: isActive
-                        ? "linear-gradient(90deg, rgba(214,174,85,0.17), rgba(214,174,85,0.04))"
-                        : "transparent",
-                      border: isActive
-                        ? "1px solid rgba(214,174,85,0.2)"
-                        : "1px solid transparent",
-                      borderRadius: "9px",
-                      fontSize: "13px",
-                      fontWeight: isActive ? 600 : 500,
-                      transition: "all 0.2s ease",
-                    })}
-                  >
-                    <Icon size={17} />
-                    <span className="flex-grow-1">{item.name}</span>
-                    {item.path === "/admin" && <ChevronRight size={14} />}
-                  </NavLink>
-                );
-              })}
-            </div>
-          </div>
-        ))}
+            return (
+              <NavLink
+                key={item.path}
+                to={item.path}
+                end={item.end || false}
+                onClick={() => setSidebarOpen(false)}
+                className="text-decoration-none d-flex align-items-center gap-2 px-3 py-2"
+                style={({ isActive }) => ({
+                  color: isActive ? lightGold : "#aaa",
+                  background: isActive
+                    ? "rgba(214,174,85,0.12)"
+                    : "transparent",
+                  border: isActive
+                    ? "1px solid rgba(214,174,85,0.2)"
+                    : "1px solid transparent",
+                  borderRadius: 8,
+                  fontSize: 12,
+                  fontWeight: isActive ? 600 : 500,
+                  transition: "all 0.2s ease",
+                })}
+              >
+                <Icon size={16} />
+                <span>{item.name}</span>
+              </NavLink>
+            );
+          })}
+        </div>
       </nav>
 
-      {/* Sidebar footer */}
+      {/* Footer */}
       <div
-        className="p-3 mx-3 mb-3"
-        style={{
-          borderTop: "1px solid #292929",
-        }}
+        className="px-3 py-3 mx-3 mb-2"
+        style={{ borderTop: "1px solid #292929" }}
       >
-        <div className="d-flex align-items-center gap-2">
-          <ShieldCheck size={17} color={gold} />
-          <small style={{ color: muted }}>CaRz Platform Management</small>
-        </div>
-        <small className="d-block mt-2" style={{ color: "#666" }}>
-          Administration Workspace
+        <small style={{ color: "#777", fontSize: 10 }}>
+          CaRz Platform Administration
         </small>
       </div>
     </>
@@ -287,7 +199,7 @@ function AdminDashboardLayout() {
       <aside
         className="d-none d-lg-flex flex-column position-fixed top-0 start-0 h-100"
         style={{
-          width: "270px",
+          width: 230,
           zIndex: 1050,
           background: "#111",
           borderRight: "1px solid rgba(214,174,85,0.13)",
@@ -319,7 +231,7 @@ function AdminDashboardLayout() {
         <aside
           className="position-absolute top-0 start-0 h-100 d-flex flex-column"
           style={{
-            width: "min(290px, 85vw)",
+            width: "min(260px, 85vw)",
             background: "#111",
             borderRight: "1px solid rgba(214,174,85,0.2)",
             transform: sidebarOpen ? "translateX(0)" : "translateX(-100%)",
@@ -332,25 +244,19 @@ function AdminDashboardLayout() {
       </div>
 
       {/* Main Workspace */}
-      <main
-        className="admin-main-workspace min-vh-100"
-        style={{
-          width: "auto",
-          minWidth: 0,
-        }}
-      >
-        {/* Topbar */}
+      <main className="admin-main-workspace min-vh-100" style={{ minWidth: 0 }}>
+        {/* Compact Topbar */}
         <header
-          className="position-sticky top-0 d-flex align-items-center justify-content-between gap-3 px-3 px-lg-4"
+          className="position-sticky top-0 d-flex align-items-center justify-content-between px-3 px-lg-4"
           style={{
-            height: "76px",
+            height: 60,
             zIndex: 1000,
-            background: "rgba(12,12,12,0.94)",
-            backdropFilter: "blur(15px)",
+            background: "rgba(12,12,12,0.96)",
+            backdropFilter: "blur(12px)",
             borderBottom: "1px solid rgba(214,174,85,0.13)",
           }}
         >
-          <div className="d-flex align-items-center gap-3">
+          <div className="d-flex align-items-center gap-2">
             <button
               type="button"
               className="btn d-lg-none p-2"
@@ -360,75 +266,59 @@ function AdminDashboardLayout() {
                 color: lightGold,
                 background: "#202020",
                 border: "1px solid #383838",
-                borderRadius: "9px",
+                borderRadius: 8,
               }}
             >
-              <Menu size={21} />
+              <Menu size={19} />
             </button>
 
             <div>
-              <div className="small d-none d-sm-block" style={{ color: muted }}>
+              <small
+                className="d-none d-sm-block"
+                style={{ color: "#888", fontSize: 10 }}
+              >
                 CaRz Administration
-              </div>
-              <h5 className="fw-bold mb-0">{currentTitle}</h5>
+              </small>
+              <h6 className="fw-bold mb-0">{currentTitle}</h6>
             </div>
           </div>
 
-          <div className="d-flex align-items-center gap-2 gap-md-3">
-            <NavLink
-              to="/admin/notifications"
-              className="position-relative d-flex align-items-center justify-content-center text-decoration-none"
-              aria-label="Notifications"
-              style={{
-                width: 40,
-                height: 40,
-                color: lightGold,
-                background: "#202020",
-                border: "1px solid #383838",
-                borderRadius: "10px",
-              }}
-            >
-              <Bell size={18} />
-            </NavLink>
-
-            <div
-              className="d-flex align-items-center justify-content-center"
-              title="Platform Administrator"
-              style={{
-                width: 39,
-                height: 39,
-                borderRadius: "50%",
-                background: "linear-gradient(135deg, #F2D58A, #B88932)",
-                color: "#111",
-              }}
-            >
-              <Crown size={18} />
-            </div>
+          <div
+            className="d-flex align-items-center justify-content-center"
+            title="Platform Administrator"
+            style={{
+              width: 33,
+              height: 33,
+              borderRadius: "50%",
+              background: "linear-gradient(135deg, #F2D58A, #B88932)",
+              color: "#111",
+            }}
+          >
+            <Crown size={16} />
           </div>
         </header>
 
         {/* Page Content */}
         <div
           ref={pageRef}
-          className="admin-page-content p-3 p-md-4 p-xl-4"
+          className="admin-page-content p-3 p-md-4"
           style={{
-            maxWidth: "1800px",
+            maxWidth: 1600,
             margin: "0 auto",
-            minHeight: "calc(100vh - 76px)",
+            minHeight: "calc(100vh - 60px)",
           }}
         >
           <Outlet />
         </div>
       </main>
 
-      {/* Desktop content offset */}
       <style>{`
-  @media (min-width: 992px) {
-    .admin-main-workspace {
-      margin-left: 270px;
-    }
-  }
-`}</style>
+        @media (min-width: 992px) {
+          .admin-main-workspace {
+            margin-left: 230px;
+          }
+        }
+      `}</style>
     </div>
   );
 }

@@ -73,6 +73,7 @@ import DriverSettings from "./pages/driver/DriverSettings";
 import AdminDashboardLayout from "./pages/admin/AdminDashboardLayout";
 import AdminOverview from "./pages/admin/AdminOverview";
 import AdminUsers from "./pages/admin/AdminUsers";
+import AdminVehicles from "./pages/admin/AdminVehicles";
 
 function HomePage() {
   return (
@@ -183,6 +184,7 @@ function App() {
                 <Route path="/admin" element={<AdminDashboardLayout />}>
                   <Route index element={<AdminOverview />} />
                   <Route path="users" element={<AdminUsers />} />
+                  <Route path="vehicles" element={<AdminVehicles />} />
                 </Route>
               </Routes>
             )}

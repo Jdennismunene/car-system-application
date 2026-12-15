@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowLeft,
@@ -17,6 +18,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import gsap from "gsap";
+import { api } from "../../services/api";
 
 const gold = "#D6AE55";
 const lightGold = "#F2D58A";
@@ -35,8 +37,14 @@ interface VehicleForm {
   transmission: string;
   engineCapacity: string;
   color: string;
+  county: string;
+  town: string;
   location: string;
   description: string;
+}
+
+interface CreatedVehicle {
+  id: number;
 }
 
 const initialForm: VehicleForm = {
@@ -52,9 +60,64 @@ const initialForm: VehicleForm = {
   transmission: "",
   engineCapacity: "",
   color: "",
+  county: "",
+  town: "",
   location: "",
   description: "",
 };
+
+const conditionMap: Record<string, string> = {
+  "Brand New": "BRAND_NEW",
+  "Foreign Used": "FOREIGN_USED",
+  Used: "LOCALLY_USED",
+};
+
+const bodyTypeMap: Record<string, string> = {
+  SUV: "SUV",
+  Sedan: "SEDAN",
+  Hatchback: "HATCHBACK",
+  Coupe: "COUPE",
+  Convertible: "CONVERTIBLE",
+  Pickup: "PICKUP",
+  Van: "VAN",
+  Wagon: "WAGON",
+  Truck: "TRUCK",
+  Bus: "BUS",
+  Other: "OTHER",
+};
+
+const fuelMap: Record<string, string> = {
+  Petrol: "PETROL",
+  Diesel: "DIESEL",
+  Hybrid: "HYBRID",
+  "Plug-in Hybrid": "PLUG_IN_HYBRID",
+  Electric: "ELECTRIC",
+  LPG: "LPG",
+};
+
+const transmissionMap: Record<string, string> = {
+  Automatic: "AUTOMATIC",
+  Manual: "MANUAL",
+  CVT: "CVT",
+  "Semi-Automatic": "SEMI_AUTOMATIC",
+};
+
+function parseEngineCapacity(value: string): number | null {
+  const cleaned = value.trim().toLowerCase();
+
+  if (!cleaned) return null;
+
+  const isLitres = cleaned.endsWith("l");
+  const numericValue = Number(cleaned.replace(/cc|l/g, "").trim());
+
+  if (!Number.isFinite(numericValue) || numericValue <= 0) {
+    return null;
+  }
+
+  return isLitres
+    ? Math.round(numericValue * 1000)
+    : Math.round(numericValue);
+}
 
 function DealerAddVehicle() {
   const pageRef = useRef<HTMLDivElement | null>(null);
@@ -66,6 +129,9 @@ function DealerAddVehicle() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [submissionError, setSubmissionError] = useState("");
+  const [uploadWarning, setUploadWarning] = useState("");
+  const [vehicleId, setVehicleId] = useState<number | null>(null);
 
   useEffect(() => {
     const context = gsap.context(() => {
@@ -105,6 +171,8 @@ function DealerAddVehicle() {
       ...current,
       [field]: "",
     }));
+
+    setSubmissionError("");
   };
 
   const handleImages = (files: FileList | null) => {
@@ -123,74 +191,93 @@ function DealerAddVehicle() {
 
     const validFiles = selectedFiles
       .filter((file) => file.type.startsWith("image/"))
+      .filter((file) => file.size <= 5 * 1024 * 1024)
       .slice(0, remainingSlots);
 
-    const oversized = validFiles.some((file) => file.size > 5 * 1024 * 1024);
-
-    if (oversized) {
-      setErrors((current) => ({
-        ...current,
-        images: "Each image must be 5MB or smaller.",
-      }));
-      return;
-    }
-
     const nextImages = [...images, ...validFiles].slice(0, 10);
-    const nextPreviews = nextImages.map((file) => URL.createObjectURL(file));
-
-    previews.forEach((preview) => URL.revokeObjectURL(preview));
+    const nextPreviews = nextImages.map((file) =>
+      URL.createObjectURL(file)
+    );
 
     setImages(nextImages);
     setPreviews(nextPreviews);
+
+    let imageError = "";
+
+    if (validFiles.length !== selectedFiles.length) {
+      imageError =
+        "Some files were skipped. Use images no larger than 5MB each.";
+    } else if (selectedFiles.length > remainingSlots) {
+      imageError = "Only the first available images were added.";
+    }
+
+    setErrors((current) => ({
+      ...current,
+      images: imageError,
+    }));
+  };
+
+  const removeImage = (index: number) => {
+    const nextImages = images.filter((_, i) => i !== index);
+
+    setImages(nextImages);
+    setPreviews(
+      nextImages.map((file) => URL.createObjectURL(file))
+    );
 
     setErrors((current) => ({
       ...current,
       images: "",
     }));
-
-    if (selectedFiles.length > remainingSlots) {
-      setErrors((current) => ({
-        ...current,
-        images: "Only the first available images were added.",
-      }));
-    }
-  };
-
-  const removeImage = (index: number) => {
-    const nextImages = images.filter((_, i) => i !== index);
-    const nextPreviews = nextImages.map((file) => URL.createObjectURL(file));
-
-    previews.forEach((preview) => URL.revokeObjectURL(preview));
-
-    setImages(nextImages);
-    setPreviews(nextPreviews);
   };
 
   const validateForm = () => {
     const nextErrors: Record<string, string> = {};
 
-    if (!form.make.trim()) nextErrors.make = "Vehicle make is required.";
-    if (!form.model.trim()) nextErrors.model = "Vehicle model is required.";
+    if (!form.make.trim()) {
+      nextErrors.make = "Vehicle make is required.";
+    }
+
+    if (!form.model.trim()) {
+      nextErrors.model = "Vehicle model is required.";
+    }
 
     const year = Number(form.year);
-    if (!form.year || !Number.isInteger(year) || year < 1980 || year > 2027) {
+    const currentYear = new Date().getFullYear();
+
+    if (
+      !form.year ||
+      !Number.isInteger(year) ||
+      year < 1900 ||
+      year > currentYear + 1
+    ) {
       nextErrors.year = "Enter a valid manufacturing year.";
     }
 
-    if (!form.bodyType) nextErrors.bodyType = "Select a body type.";
+    if (!form.bodyType) {
+      nextErrors.bodyType = "Select a body type.";
+    }
 
     const price = Number(form.price);
+
     if (!form.price || !Number.isFinite(price) || price <= 0) {
       nextErrors.price = "Enter a valid price.";
     }
 
-    if (!form.fuel) nextErrors.fuel = "Select a fuel type.";
+    if (!form.fuel) {
+      nextErrors.fuel = "Select a fuel type.";
+    }
+
     if (!form.transmission) {
       nextErrors.transmission = "Select a transmission type.";
     }
 
-    if (!form.location.trim()) {
-      nextErrors.location = "Vehicle location is required.";
+    if (!form.county.trim()) {
+      nextErrors.county = "County is required.";
+    }
+
+    if (!form.town.trim()) {
+      nextErrors.town = "Town is required.";
     }
 
     if (form.description.trim().length < 20) {
@@ -203,7 +290,7 @@ function DealerAddVehicle() {
     }
 
     if (
-      form.condition === "Used" &&
+      form.condition !== "Brand New" &&
       (!form.mileage ||
         !Number.isFinite(Number(form.mileage)) ||
         Number(form.mileage) < 0)
@@ -211,13 +298,24 @@ function DealerAddVehicle() {
       nextErrors.mileage = "Enter a valid mileage.";
     }
 
+    if (
+      form.engineCapacity.trim() &&
+      parseEngineCapacity(form.engineCapacity) === null
+    ) {
+      nextErrors.engineCapacity =
+        "Enter engine capacity in cc or litres, e.g. 2500cc or 2.5L.";
+    }
+
     setErrors(nextErrors);
 
     return Object.keys(nextErrors).length === 0;
   };
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
+    setSubmissionError("");
+    setUploadWarning("");
 
     if (!validateForm()) {
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -226,26 +324,125 @@ function DealerAddVehicle() {
 
     setSubmitting(true);
 
-    // Temporary frontend submission.
-    // Backend persistence and image uploads will be connected later.
-    await new Promise((resolve) => setTimeout(resolve, 900));
+    try {
+      const payload = {
+        make: form.make.trim(),
+        model: form.model.trim(),
+        year: Number(form.year),
 
-    setSubmitting(false);
-    setSuccess(true);
+        condition: conditionMap[form.condition],
+        body_type: bodyTypeMap[form.bodyType],
+
+        transmission: transmissionMap[form.transmission],
+        fuel_type: fuelMap[form.fuel],
+
+        engine_capacity_cc: parseEngineCapacity(
+          form.engineCapacity
+        ),
+
+        mileage_km:
+          form.condition === "Brand New"
+            ? 0
+            : Number(form.mileage),
+
+        color: form.color.trim(),
+        seats: 5,
+        doors: 4,
+
+        purpose:
+          form.listingType === "Rent" ? "RENT" : "SALE",
+
+        price:
+          form.listingType === "Sale"
+            ? Number(form.price)
+            : null,
+
+        rental_daily_rate:
+          form.listingType === "Rent"
+            ? Number(form.price)
+            : null,
+
+        negotiable: false,
+
+        description: form.description.trim(),
+
+        county: form.county.trim(),
+        town: form.town.trim(),
+        location: form.location.trim(),
+      };
+
+      // Step 1: Create the vehicle in Django.
+      const createdVehicle = await api.post<CreatedVehicle>(
+        "/vehicles/",
+        payload
+      );
+
+      if (!createdVehicle?.id) {
+        throw new Error(
+          "The vehicle was submitted, but the server did not return its ID. Check your dealer inventory before retrying."
+        );
+      }
+
+      setVehicleId(createdVehicle.id);
+
+      // Step 2: Upload photos against the newly created vehicle.
+      const imageData = new FormData();
+
+      images.forEach((image) => {
+        imageData.append("images", image);
+      });
+
+      try {
+        await api.upload(
+          `/vehicles/${createdVehicle.id}/photos/`,
+          imageData
+        );
+      } catch (error) {
+        const message =
+          error instanceof Error
+            ? error.message
+            : "Unknown image upload error.";
+
+        setUploadWarning(
+          `Your vehicle was saved successfully, but its photos could not be uploaded. Vehicle ID: ${createdVehicle.id}. ${message}`
+        );
+      }
+
+      setSuccess(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "An unexpected error occurred.";
+
+      setSubmissionError(message);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const resetForm = () => {
-    previews.forEach((preview) => URL.revokeObjectURL(preview));
     setForm(initialForm);
     setImages([]);
     setPreviews([]);
     setErrors({});
     setSuccess(false);
+    setSubmissionError("");
+    setUploadWarning("");
+    setVehicleId(null);
+
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
   };
 
   const inputStyle = (hasError: boolean = false) => ({
     background: "#202020",
-    border: hasError ? "1px solid #E57373" : "1px solid #383838",
+    border: hasError
+      ? "1px solid #E57373"
+      : "1px solid #383838",
     color: "#fff",
     borderRadius: "9px",
     padding: "11px 13px",
@@ -300,11 +497,34 @@ function DealerAddVehicle() {
 
           <h3 className="fw-bold mb-3">Vehicle Submitted!</h3>
 
-          <p className="mb-4" style={{ color: muted }}>
-            Your vehicle details have passed the frontend validation. Backend
-            submission and approval workflows will be connected in the next
-            integration stage.
+          <p className="mb-2" style={{ color: muted }}>
+            Your vehicle has been successfully saved to the CaRz database.
           </p>
+
+          {vehicleId && (
+            <p className="small mb-3" style={{ color: lightGold }}>
+              Vehicle reference: #{vehicleId}
+            </p>
+          )}
+
+          <p className="mb-4" style={{ color: muted }}>
+            Your listing is now awaiting administrator review before it
+            becomes publicly available.
+          </p>
+
+          {uploadWarning && (
+            <div
+              className="alert text-start small"
+              style={{
+                background: "rgba(214,174,85,0.1)",
+                border: "1px solid rgba(214,174,85,0.3)",
+                color: lightGold,
+              }}
+            >
+              <strong>Photo upload warning</strong>
+              <div className="mt-1">{uploadWarning}</div>
+            </div>
+          )}
 
           <div className="d-flex flex-wrap justify-content-center gap-2">
             <button
@@ -382,6 +602,25 @@ function DealerAddVehicle() {
         </div>
       </div>
 
+      {submissionError && (
+        <div
+          className="alert alert-danger mb-4"
+          role="alert"
+          style={{
+            background: "rgba(220,53,69,0.12)",
+            border: "1px solid rgba(220,53,69,0.4)",
+            color: "#ffaaaa",
+          }}
+        >
+          <strong>Vehicle submission failed.</strong>
+          <div className="mt-1">{submissionError}</div>
+          <small className="d-block mt-2">
+            Check the required fields and your internet/backend connection,
+            then try again.
+          </small>
+        </div>
+      )}
+
       <form onSubmit={handleSubmit}>
         <div className="row g-4">
           <div className="col-12 col-xl-8">
@@ -437,8 +676,8 @@ function DealerAddVehicle() {
                     type="number"
                     className="form-control"
                     placeholder="2022"
-                    min="1980"
-                    max="2027"
+                    min="1900"
+                    max={new Date().getFullYear() + 1}
                     value={form.year}
                     onChange={(e) => updateField("year", e.target.value)}
                     style={inputStyle(!!errors.year)}
@@ -477,10 +716,12 @@ function DealerAddVehicle() {
                     <option value="Sedan">Sedan</option>
                     <option value="Hatchback">Hatchback</option>
                     <option value="Coupe">Coupe</option>
+                    <option value="Convertible">Convertible</option>
                     <option value="Pickup">Pickup</option>
                     <option value="Van">Van</option>
                     <option value="Wagon">Wagon</option>
                     <option value="Truck">Truck</option>
+                    <option value="Bus">Bus</option>
                     <option value="Other">Other</option>
                   </select>
                   {fieldError("bodyType")}
@@ -585,6 +826,7 @@ function DealerAddVehicle() {
                       <option value="Petrol">Petrol</option>
                       <option value="Diesel">Diesel</option>
                       <option value="Hybrid">Hybrid</option>
+                      <option value="Plug-in Hybrid">Plug-in Hybrid</option>
                       <option value="Electric">Electric</option>
                       <option value="LPG">LPG</option>
                     </select>
@@ -608,7 +850,7 @@ function DealerAddVehicle() {
                     <option value="Automatic">Automatic</option>
                     <option value="Manual">Manual</option>
                     <option value="CVT">CVT</option>
-                    <option value="Other">Other</option>
+                    <option value="Semi-Automatic">Semi-Automatic</option>
                   </select>
                   {fieldError("transmission")}
                 </div>
@@ -619,13 +861,14 @@ function DealerAddVehicle() {
                   </label>
                   <input
                     className="form-control"
-                    placeholder="e.g. 2500cc"
+                    placeholder="e.g. 2500cc or 2.5L"
                     value={form.engineCapacity}
                     onChange={(e) =>
                       updateField("engineCapacity", e.target.value)
                     }
-                    style={inputStyle()}
+                    style={inputStyle(!!errors.engineCapacity)}
                   />
+                  {fieldError("engineCapacity")}
                 </div>
               </div>
             </section>
@@ -650,7 +893,7 @@ function DealerAddVehicle() {
                   <label className="form-label" style={labelStyle}>
                     {form.listingType === "Sale"
                       ? "Selling Price (KES) *"
-                      : "Rental Price (KES) *"}
+                      : "Rental Price per Day (KES) *"}
                   </label>
                   <input
                     type="number"
@@ -662,30 +905,44 @@ function DealerAddVehicle() {
                     style={inputStyle(!!errors.price)}
                   />
                   {fieldError("price")}
+                  {form.listingType === "Rent" && (
+                    <small className="d-block mt-1" style={{ color: muted }}>
+                      The backend currently stores rental prices per day.
+                    </small>
+                  )}
                 </div>
 
                 <div className="col-12 col-md-6">
                   <label className="form-label" style={labelStyle}>
-                    Rental Price Period
+                    County *
                   </label>
-                  <select
-                    className="form-select"
-                    disabled={form.listingType !== "Rent"}
-                    style={{
-                      ...inputStyle(),
-                      opacity: form.listingType === "Rent" ? 1 : 0.5,
-                    }}
-                    defaultValue="Day"
-                  >
-                    <option value="Day">Per Day</option>
-                    <option value="Week">Per Week</option>
-                    <option value="Month">Per Month</option>
-                  </select>
+                  <input
+                    className="form-control"
+                    placeholder="e.g. Nairobi"
+                    value={form.county}
+                    onChange={(e) => updateField("county", e.target.value)}
+                    style={inputStyle(!!errors.county)}
+                  />
+                  {fieldError("county")}
+                </div>
+
+                <div className="col-12 col-md-6">
+                  <label className="form-label" style={labelStyle}>
+                    Town *
+                  </label>
+                  <input
+                    className="form-control"
+                    placeholder="e.g. Westlands"
+                    value={form.town}
+                    onChange={(e) => updateField("town", e.target.value)}
+                    style={inputStyle(!!errors.town)}
+                  />
+                  {fieldError("town")}
                 </div>
 
                 <div className="col-12">
                   <label className="form-label" style={labelStyle}>
-                    Vehicle Location *
+                    Additional Location Details
                   </label>
                   <div className="input-group">
                     <span
@@ -700,13 +957,12 @@ function DealerAddVehicle() {
                     </span>
                     <input
                       className="form-control"
-                      placeholder="e.g. Westlands, Nairobi"
+                      placeholder="e.g. Near Sarit Centre, Westlands"
                       value={form.location}
                       onChange={(e) => updateField("location", e.target.value)}
-                      style={inputStyle(!!errors.location)}
+                      style={inputStyle()}
                     />
                   </div>
-                  {fieldError("location")}
                 </div>
               </div>
             </section>
@@ -777,7 +1033,9 @@ function DealerAddVehicle() {
               >
                 <Upload size={30} color={gold} className="mb-3" />
 
-                <div className="fw-semibold mb-1">Click to upload photos</div>
+                <div className="fw-semibold mb-1">
+                  Click to upload photos
+                </div>
 
                 <div className="small" style={{ color: muted }}>
                   PNG, JPG or WEBP • Maximum 5MB each
@@ -936,6 +1194,7 @@ function DealerAddVehicle() {
               <button
                 type="button"
                 onClick={resetForm}
+                disabled={submitting}
                 className="btn w-100 py-2 d-flex justify-content-center align-items-center gap-2"
                 style={{
                   background: "#292929",
@@ -949,7 +1208,7 @@ function DealerAddVehicle() {
 
               <div className="small text-center mt-3" style={{ color: muted }}>
                 <CalendarDays size={13} className="me-1" />
-                Listings will require review before publication.
+                Listings require review before publication.
               </div>
             </section>
           </div>

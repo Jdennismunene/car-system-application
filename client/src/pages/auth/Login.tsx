@@ -1,3 +1,4 @@
+
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Eye,
@@ -14,7 +15,11 @@ import { Link, useNavigate } from "react-router-dom";
 import gsap from "gsap";
 import carzLogo from "../../assets/carz-brand.png";
 
-const API_URL = "http://127.0.0.1:8000/api/accounts";
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000/api"
+).replace(/\/+$/, "");
+
+const ACCOUNTS_URL = `${API_BASE_URL}/accounts`;
 
 interface LoginResponse {
   access: string;
@@ -28,6 +33,18 @@ interface UserProfile {
   phone: string | null;
   role: "CUSTOMER" | "DEALER" | "DRIVER" | "ADMIN";
   date_joined: string;
+}
+
+async function readResponse(response: Response) {
+  const text = await response.text();
+
+  if (!text) return {};
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { detail: text };
+  }
 }
 
 function Login() {
@@ -70,16 +87,12 @@ function Login() {
     switch (role) {
       case "CUSTOMER":
         return "/dashboard";
-
       case "DEALER":
         return "/dealer";
-
       case "DRIVER":
         return "/driver";
-
       case "ADMIN":
         return "/admin";
-
       default:
         return "/";
     }
@@ -94,8 +107,7 @@ function Login() {
     setError("");
 
     try {
-      // 1. Authenticate the user and obtain JWT tokens.
-      const loginResponse = await fetch(`${API_URL}/login/`, {
+      const loginResponse = await fetch(`${ACCOUNTS_URL}/login/`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -106,18 +118,22 @@ function Login() {
         }),
       });
 
-      const loginData = await loginResponse.json();
+      const loginData = await readResponse(loginResponse);
 
       if (!loginResponse.ok) {
         throw new Error(
-          loginData.detail || "Invalid email or password. Please try again.",
+          (loginData as { detail?: string }).detail ||
+            "Invalid email or password. Please try again.",
         );
       }
 
       const tokens = loginData as LoginResponse;
 
-      // 2. Retrieve the authenticated user's profile.
-      const profileResponse = await fetch(`${API_URL}/profile/`, {
+      if (!tokens.access || !tokens.refresh) {
+        throw new Error("The server did not return valid login tokens.");
+      }
+
+      const profileResponse = await fetch(`${ACCOUNTS_URL}/profile/`, {
         method: "GET",
         headers: {
           Authorization: `Bearer ${tokens.access}`,
@@ -125,28 +141,38 @@ function Login() {
         },
       });
 
+      const profileData = await readResponse(profileResponse);
+
       if (!profileResponse.ok) {
         throw new Error(
-          "Login succeeded, but we could not retrieve your profile.",
+          (profileData as { detail?: string }).detail ||
+            "Login succeeded, but your profile could not be retrieved.",
         );
       }
 
-      const user = (await profileResponse.json()) as UserProfile;
+      const user = profileData as UserProfile;
 
-      // 3. Save tokens and profile according to Remember Me.
+      if (!user.id || !user.email || !user.role || !user.full_name) {
+        throw new Error("The server returned an incomplete user profile.");
+      }
+
       const storage = rememberMe ? localStorage : sessionStorage;
-
       const otherStorage = rememberMe ? sessionStorage : localStorage;
 
-      otherStorage.removeItem("carz_access_token");
-      otherStorage.removeItem("carz_refresh_token");
-      otherStorage.removeItem("carz_user");
+      const keys = [
+        "carz_access_token",
+        "carz_refresh_token",
+        "carz_user",
+      ];
 
+      // Clear old authentication data from the other storage.
+      keys.forEach((key) => otherStorage.removeItem(key));
+
+      // Store the current user's authentication data together.
       storage.setItem("carz_access_token", tokens.access);
       storage.setItem("carz_refresh_token", tokens.refresh);
       storage.setItem("carz_user", JSON.stringify(user));
 
-      // 4. Redirect according to the user's role.
       navigate(getDashboardPath(user.role), {
         replace: true,
       });
@@ -163,7 +189,7 @@ function Login() {
 
   const inputStyle = {
     background: "rgba(255,255,255,0.045)",
-    border: "1px solid rgba(255,255,255,0.12)",
+    border: "1px solid rgba(214,174,85,0.22)",
     color: "#FFFFFF",
     borderRadius: "13px",
     padding: "14px 45px",
@@ -172,15 +198,18 @@ function Login() {
     transition: "all 0.3s ease",
   };
 
-  const handleButtonHover = (element: HTMLButtonElement, entering: boolean) => {
+  const handleButtonHover = (
+    element: HTMLButtonElement,
+    entering: boolean,
+  ) => {
     if (loading) return;
 
     gsap.to(element, {
       y: entering ? -4 : 0,
       scale: entering ? 1.015 : 1,
       boxShadow: entering
-        ? "0 14px 40px rgba(124,58,237,0.45)"
-        : "0 8px 30px rgba(124,58,237,0.25)",
+        ? "0 14px 40px rgba(214,174,85,0.28)"
+        : "0 8px 30px rgba(214,174,85,0.15)",
       duration: 0.3,
       ease: "power2.out",
     });
@@ -192,7 +221,7 @@ function Login() {
       className="min-vh-100 d-flex align-items-center justify-content-center p-3 p-md-4"
       style={{
         background:
-          "radial-gradient(circle at 15% 20%, rgba(91,33,182,0.14), transparent 35%), radial-gradient(circle at 85% 80%, rgba(37,99,235,0.12), transparent 35%), #080A12",
+          "radial-gradient(circle at 15% 20%, rgba(214,174,85,0.10), transparent 35%), radial-gradient(circle at 85% 80%, rgba(214,174,85,0.07), transparent 35%), #080808",
         color: "#FFFFFF",
       }}
     >
@@ -201,9 +230,9 @@ function Login() {
           className="row g-0 overflow-hidden rounded-5"
           style={{
             minHeight: "680px",
-            background: "rgba(16,18,31,0.75)",
-            border: "1px solid rgba(167,139,250,0.17)",
-            boxShadow: "0 35px 100px rgba(0,0,0,0.55)",
+            background: "rgba(20,20,20,0.92)",
+            border: "1px solid rgba(214,174,85,0.20)",
+            boxShadow: "0 35px 100px rgba(0,0,0,0.65)",
           }}
         >
           {/* LEFT VISUAL PANEL */}
@@ -212,7 +241,7 @@ function Login() {
               className="login-visual h-100 position-relative d-flex flex-column justify-content-between p-5"
               style={{
                 backgroundImage:
-                  "linear-gradient(180deg, rgba(7,9,18,0.2), rgba(7,9,18,0.96)), url('https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?auto=format&fit=crop&w=1200&q=85')",
+                  "linear-gradient(180deg, rgba(7,7,7,0.15), rgba(7,7,7,0.97)), url('https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?auto=format&fit=crop&w=1200&q=85')",
                 backgroundSize: "cover",
                 backgroundPosition: "center",
               }}
@@ -221,10 +250,7 @@ function Login() {
                 <img
                   src={carzLogo}
                   alt="CaRz"
-                  style={{
-                    width: "145px",
-                    objectFit: "contain",
-                  }}
+                  style={{ width: "145px", objectFit: "contain" }}
                 />
               </Link>
 
@@ -232,9 +258,9 @@ function Login() {
                 <span
                   className="badge rounded-pill px-3 py-2 mb-3"
                   style={{
-                    background: "rgba(124,58,237,0.2)",
-                    color: "#C4B5FD",
-                    border: "1px solid rgba(167,139,250,0.3)",
+                    background: "rgba(214,174,85,0.13)",
+                    color: "#F2D58A",
+                    border: "1px solid rgba(214,174,85,0.35)",
                   }}
                 >
                   <CarFront size={14} className="me-1" />
@@ -254,7 +280,7 @@ function Login() {
                   <br />
                   <span
                     style={{
-                      background: "linear-gradient(90deg, #A78BFA, #60A5FA)",
+                      background: "linear-gradient(90deg, #F2D58A, #D6AE55)",
                       WebkitBackgroundClip: "text",
                       WebkitTextFillColor: "transparent",
                     }}
@@ -266,25 +292,25 @@ function Login() {
                 <p
                   className="mb-4"
                   style={{
-                    color: "#C0C0D0",
+                    color: "#C0C0C0",
                     maxWidth: "390px",
                     lineHeight: 1.8,
                     fontSize: "14px",
                   }}
                 >
-                  Buy, sell, rent, discover car parts, and book rides with CaRz.
-                  Your automotive journey starts here.
+                  Buy, sell, rent, discover car parts, and book rides with
+                  CaRz. Your automotive journey starts here.
                 </p>
 
                 <div className="d-flex align-items-center gap-2">
-                  <ShieldCheck size={18} color="#A78BFA" />
-                  <small style={{ color: "#C0C0D0" }}>
+                  <ShieldCheck size={18} color="#D6AE55" />
+                  <small style={{ color: "#C0C0C0" }}>
                     One account. Multiple automotive services.
                   </small>
                 </div>
               </div>
 
-              <small style={{ color: "#85869A" }}>
+              <small style={{ color: "#858585" }}>
                 © {new Date().getFullYear()} CaRz. All rights reserved.
               </small>
             </div>
@@ -295,7 +321,7 @@ function Login() {
             className="col-lg-6 d-flex align-items-center justify-content-center p-3 p-md-4 p-xl-5"
             style={{
               background:
-                "radial-gradient(circle at 50% 45%, rgba(124,58,237,0.09), transparent 65%)",
+                "radial-gradient(circle at 50% 45%, rgba(214,174,85,0.055), transparent 65%)",
             }}
           >
             <div
@@ -304,11 +330,11 @@ function Login() {
                 maxWidth: "480px",
                 padding: "clamp(25px, 4vw, 42px)",
                 background:
-                  "linear-gradient(145deg, rgba(35,32,55,0.88), rgba(15,17,31,0.96))",
-                border: "1px solid rgba(167,139,250,0.25)",
+                  "linear-gradient(145deg, rgba(35,32,25,0.88), rgba(15,15,15,0.98))",
+                border: "1px solid rgba(214,174,85,0.23)",
                 borderRadius: "25px",
                 boxShadow:
-                  "0 25px 75px rgba(0,0,0,0.55), 0 0 45px rgba(124,58,237,0.13), inset 0 1px 0 rgba(255,255,255,0.08)",
+                  "0 25px 75px rgba(0,0,0,0.55), 0 0 45px rgba(214,174,85,0.07), inset 0 1px 0 rgba(255,255,255,0.06)",
                 backdropFilter: "blur(25px)",
                 WebkitBackdropFilter: "blur(25px)",
               }}
@@ -318,7 +344,7 @@ function Login() {
                 style={{
                   height: "3px",
                   background:
-                    "linear-gradient(90deg, transparent, #8B5CF6, #3B82F6, transparent)",
+                    "linear-gradient(90deg, transparent, #D6AE55, #F2D58A, transparent)",
                 }}
               />
 
@@ -338,9 +364,9 @@ function Login() {
                 <span
                   className="d-inline-block rounded-pill px-3 py-2 mb-3"
                   style={{
-                    background: "rgba(124,58,237,0.15)",
-                    color: "#C4B5FD",
-                    border: "1px solid rgba(167,139,250,0.2)",
+                    background: "rgba(214,174,85,0.12)",
+                    color: "#F2D58A",
+                    border: "1px solid rgba(214,174,85,0.22)",
                     fontSize: "11px",
                     letterSpacing: "1.3px",
                     fontWeight: 700,
@@ -362,7 +388,7 @@ function Login() {
                 <p
                   className="mb-0"
                   style={{
-                    color: "#9293A5",
+                    color: "#929292",
                     fontSize: "14px",
                     lineHeight: 1.7,
                   }}
@@ -372,7 +398,6 @@ function Login() {
               </div>
 
               <form onSubmit={handleSubmit}>
-                {/* ERROR MESSAGE */}
                 {error && (
                   <div
                     className="alert d-flex align-items-start gap-2 mb-4"
@@ -400,10 +425,7 @@ function Login() {
                     <Mail
                       size={18}
                       className="position-absolute top-50 translate-middle-y"
-                      style={{
-                        left: "15px",
-                        color: "#A78BFA",
-                      }}
+                      style={{ left: "15px", color: "#D6AE55" }}
                     />
 
                     <input
@@ -430,10 +452,7 @@ function Login() {
                     <Lock
                       size={18}
                       className="position-absolute top-50 translate-middle-y"
-                      style={{
-                        left: "15px",
-                        color: "#A78BFA",
-                      }}
+                      style={{ left: "15px", color: "#D6AE55" }}
                     />
 
                     <input
@@ -451,11 +470,8 @@ function Login() {
                     <button
                       type="button"
                       className="btn position-absolute top-50 translate-middle-y p-0"
-                      onClick={() => setShowPassword(!showPassword)}
-                      style={{
-                        right: "15px",
-                        color: "#9293A5",
-                      }}
+                      onClick={() => setShowPassword((previous) => !previous)}
+                      style={{ right: "15px", color: "#929292" }}
                       aria-label={
                         showPassword ? "Hide password" : "Show password"
                       }
@@ -465,17 +481,17 @@ function Login() {
                   </div>
                 </div>
 
-                {/* REMEMBER ME + FORGOT PASSWORD */}
+                {/* REMEMBER ME */}
                 <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
                   <label
                     className="d-flex align-items-center gap-2 small"
-                    style={{ color: "#A1A1B5", cursor: "pointer" }}
+                    style={{ color: "#A1A1A1", cursor: "pointer" }}
                   >
                     <input
                       type="checkbox"
                       checked={rememberMe}
                       onChange={(event) => setRememberMe(event.target.checked)}
-                      style={{ accentColor: "#8B5CF6" }}
+                      style={{ accentColor: "#D6AE55" }}
                     />
                     Remember me
                   </label>
@@ -483,7 +499,7 @@ function Login() {
                   <Link
                     to="/forgot-password"
                     className="small text-decoration-none"
-                    style={{ color: "#A78BFA" }}
+                    style={{ color: "#F2D58A" }}
                   >
                     Forgot password?
                   </Link>
@@ -493,13 +509,12 @@ function Login() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="btn w-100 rounded-pill py-3 fw-semibold d-flex align-items-center justify-content-center gap-2 text-white"
+                  className="btn w-100 rounded-pill py-3 fw-semibold d-flex align-items-center justify-content-center gap-2"
                   style={{
-                    background: loading
-                      ? "linear-gradient(100deg, #59418A, #244A8A)"
-                      : "linear-gradient(100deg, #7C3AED, #2563EB)",
+                    background: "linear-gradient(100deg, #D6AE55, #F2D58A)",
+                    color: "#111111",
                     border: "1px solid rgba(255,255,255,0.15)",
-                    boxShadow: "0 8px 30px rgba(124,58,237,0.25)",
+                    boxShadow: "0 8px 30px rgba(214,174,85,0.15)",
                     opacity: loading ? 0.75 : 1,
                     cursor: loading ? "not-allowed" : "pointer",
                     transition: "all 0.3s ease",
@@ -527,21 +542,13 @@ function Login() {
 
               {/* CREATE ACCOUNT */}
               <div className="text-center mt-4">
-                <span
-                  style={{
-                    color: "#9293A5",
-                    fontSize: "13px",
-                  }}
-                >
+                <span style={{ color: "#929292", fontSize: "13px" }}>
                   Don't have an account?
                 </span>{" "}
                 <Link
                   to="/register"
                   className="text-decoration-none fw-semibold"
-                  style={{
-                    color: "#A78BFA",
-                    fontSize: "13px",
-                  }}
+                  style={{ color: "#F2D58A", fontSize: "13px" }}
                 >
                   Create Account
                 </Link>
@@ -550,17 +557,12 @@ function Login() {
               {/* BACK TO HOMEPAGE */}
               <div
                 className="text-center mt-5 pt-3"
-                style={{
-                  borderTop: "1px solid rgba(255,255,255,0.08)",
-                }}
+                style={{ borderTop: "1px solid rgba(255,255,255,0.08)" }}
               >
                 <Link
                   to="/"
                   className="text-decoration-none small"
-                  style={{
-                    color: "#85869A",
-                    transition: "color 0.3s ease",
-                  }}
+                  style={{ color: "#858585" }}
                 >
                   ← Back to CaRz Homepage
                 </Link>

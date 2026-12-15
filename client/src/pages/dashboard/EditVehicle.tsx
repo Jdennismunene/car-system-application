@@ -1,6 +1,6 @@
 
-import { useEffect, useRef, useState } from "react";
-import type { ChangeEvent, FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ChangeEvent, FormEvent, CSSProperties, ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -19,14 +19,14 @@ import {
   Eye,
 } from "lucide-react";
 import gsap from "gsap";
-import { useListings } from "../../context/ListingsContext";
+import { api } from "../../services/api";
 
 const gold = "#D6AE55";
 const dark = "#080808";
 const panel = "#171717";
 const muted = "#A1A1AA";
 
-type VehicleForm = {
+interface VehicleForm {
   make: string;
   model: string;
   year: string;
@@ -39,31 +39,58 @@ type VehicleForm = {
   engineCapacity: string;
   location: string;
   description: string;
-};
+}
 
-type VehiclePhoto = {
+interface ApiPhoto {
+  id: number;
+  image?: string;
+  image_url?: string;
+  is_primary?: boolean;
+}
+
+interface ApiVehicle {
+  id: number;
+  make: string;
+  model: string;
+  variant?: string;
+  year: number;
+  condition: string;
+  body_type: string;
+  price: number | string;
+  mileage_km?: number;
+  fuel_type: string;
+  transmission: string;
+  engine_capacity_cc?: number;
+  county?: string;
+  town?: string;
+  location?: string;
+  description: string;
+  photos?: ApiPhoto[];
+}
+
+interface VehiclePhoto {
   id: number;
   url: string;
-  isNew?: boolean;
+  isNew: boolean;
   file?: File;
-};
+}
 
 const emptyForm: VehicleForm = {
   make: "",
   model: "",
   year: "",
-  condition: "Foreign Used",
+  condition: "FOREIGN_USED",
   category: "SUV",
   price: "",
   mileage: "",
-  fuel: "Petrol",
-  transmission: "Automatic",
+  fuel: "PETROL",
+  transmission: "AUTOMATIC",
   engineCapacity: "",
   location: "",
   description: "",
 };
 
-const inputStyle: React.CSSProperties = {
+const inputStyle: CSSProperties = {
   background: "#101010",
   border: "1px solid #333",
   color: "#F5F5F5",
@@ -71,38 +98,23 @@ const inputStyle: React.CSSProperties = {
   padding: "12px 14px",
 };
 
-const labelStyle: React.CSSProperties = {
+const labelStyle: CSSProperties = {
   color: "#D4D4D8",
   fontSize: 13,
   fontWeight: 600,
   marginBottom: 8,
 };
 
-const convertImageToBase64 = (file: File): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        resolve(reader.result);
-      } else {
-        reject(new Error("Unable to process vehicle image."));
-      }
-    };
-
-    reader.onerror = () => reject(new Error("Unable to read vehicle image."));
-    reader.readAsDataURL(file);
-  });
+const displayLocation = (vehicle: ApiVehicle) =>
+  [vehicle.town, vehicle.county].filter(Boolean).join(", ") ||
+  vehicle.location ||
+  "";
 
 function EditVehicle() {
   const navigate = useNavigate();
   const { id } = useParams();
-  const { getListingById, updateListing } = useListings();
 
   const listingId = Number(id);
-  const listing = Number.isInteger(listingId) && listingId > 0
-    ? getListingById(listingId)
-    : undefined;
 
   const pageRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -110,46 +122,66 @@ function EditVehicle() {
 
   const [form, setForm] = useState<VehicleForm>(emptyForm);
   const [photos, setPhotos] = useState<VehiclePhoto[]>([]);
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [initialized, setInitialized] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  const fetchVehicle = useCallback(async () => {
+    if (!Number.isInteger(listingId) || listingId <= 0) {
+      setError("Invalid vehicle listing ID.");
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+
+    try {
+      const vehicle = await api.get<ApiVehicle>(
+        `/vehicles/${listingId}/`,
+      );
+
+      setForm({
+        make: vehicle.make ?? "",
+        model: vehicle.model ?? "",
+        year: String(vehicle.year ?? ""),
+        condition: vehicle.condition ?? "FOREIGN_USED",
+        category: vehicle.body_type ?? "SUV",
+        price: String(vehicle.price ?? ""),
+        mileage: String(vehicle.mileage_km ?? 0),
+        fuel: vehicle.fuel_type ?? "PETROL",
+        transmission: vehicle.transmission ?? "AUTOMATIC",
+        engineCapacity: String(vehicle.engine_capacity_cc ?? ""),
+        location: displayLocation(vehicle),
+        description: vehicle.description ?? "",
+      });
+
+      setPhotos(
+        (vehicle.photos ?? [])
+          .map((photo) => ({
+            id: photo.id,
+            url: photo.image_url ?? photo.image ?? "",
+            isNew: false,
+          }))
+          .filter((photo) => Boolean(photo.url)),
+      );
+    } catch (err) {
+      console.error("Failed to load vehicle:", err);
+      setError(
+        "Unable to load this vehicle. Make sure you are logged in as its owner.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [listingId]);
 
   useEffect(() => {
-    if (!listing) return;
-
-    setForm({
-      make: listing.make || "",
-      model: listing.model || "",
-      year: String(listing.year || ""),
-      condition: listing.condition || "Foreign Used",
-      category: listing.category || "SUV",
-      price: String(listing.price || ""),
-      mileage: String(listing.mileage ?? ""),
-      fuel: listing.fuel || "Petrol",
-      transmission: listing.transmission || "Automatic",
-      engineCapacity: String(listing.engineCapacity || ""),
-      location: listing.location || "",
-      description: listing.description || "",
-    });
-
-    const existingImages =
-      listing.images?.length > 0
-        ? listing.images
-        : listing.image
-          ? [listing.image]
-          : [];
-
-    setPhotos(
-      existingImages.map((url, index) => ({
-        id: index + 1,
-        url,
-      })),
-    );
-
-    setInitialized(true);
-  }, [listing]);
+    void fetchVehicle();
+  }, [fetchVehicle]);
 
   useEffect(() => {
-    if (!pageRef.current || !initialized) return;
+    if (loading || !pageRef.current) return;
 
     const ctx = gsap.context(() => {
       gsap.from(".edit-heading", {
@@ -170,7 +202,7 @@ function EditVehicle() {
     }, pageRef);
 
     return () => ctx.revert();
-  }, [initialized]);
+  }, [loading]);
 
   useEffect(() => {
     return () => {
@@ -187,14 +219,14 @@ function EditVehicle() {
   };
 
   const handlePhotoUpload = (event: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.target.files || []);
+    const files = Array.from(event.target.files ?? []);
 
     if (!files.length) return;
 
-    const remaining = 8 - photos.length;
+    const remaining = 10 - photos.length;
 
     if (remaining <= 0) {
-      alert("You can upload a maximum of 8 photos.");
+      setError("You can upload a maximum of 10 photos.");
       event.target.value = "";
       return;
     }
@@ -217,40 +249,42 @@ function EditVehicle() {
 
     setPhotos((previous) => [...previous, ...newPhotos]);
 
-    if (files.length > remaining) {
-      alert("Only the first available photos were added. Maximum is 8.");
+    if (validFiles.length !== files.length) {
+      setError("Some files were skipped. Only image files are accepted, with a maximum of 10 photos.");
+    } else {
+      setError("");
     }
 
     event.target.value = "";
   };
 
   const removePhoto = (photoId: number) => {
-    setPhotos((previous) => {
-      const photo = previous.find((item) => item.id === photoId);
+    const photo = photos.find((item) => item.id === photoId);
 
-      if (photo?.isNew) {
-        URL.revokeObjectURL(photo.url);
-        previewUrlsRef.current = previewUrlsRef.current.filter(
-          (url) => url !== photo.url,
-        );
-      }
+    // The current backend does not expose a photo-delete endpoint.
+    // Existing server photos therefore cannot be deleted from this form.
+    if (!photo?.isNew) return;
 
-      return previous.filter((item) => item.id !== photoId);
-    });
+    URL.revokeObjectURL(photo.url);
+    previewUrlsRef.current = previewUrlsRef.current.filter(
+      (url) => url !== photo.url,
+    );
+
+    setPhotos((previous) =>
+      previous.filter((item) => item.id !== photoId),
+    );
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!listing) {
-      alert("This vehicle listing could not be found.");
-      return;
-    }
-
     if (saving) return;
 
+    setError("");
+    setSuccess("");
+
     if (!form.make.trim() || !form.model.trim() || !form.location.trim()) {
-      alert("Please complete all required vehicle details.");
+      setError("Please complete all required vehicle details.");
       return;
     }
 
@@ -264,77 +298,105 @@ function EditVehicle() {
       year < 1980 ||
       year > new Date().getFullYear()
     ) {
-      alert("Please enter a valid manufacturing year.");
+      setError("Please enter a valid manufacturing year.");
       return;
     }
 
     if (!Number.isFinite(price) || price <= 0) {
-      alert("Please enter a valid selling price.");
+      setError("Please enter a valid selling price.");
       return;
     }
 
     if (!Number.isFinite(mileage) || mileage < 0) {
-      alert("Please enter valid vehicle mileage.");
+      setError("Please enter valid vehicle mileage.");
       return;
     }
 
     if (!Number.isFinite(engineCapacity) || engineCapacity < 0) {
-      alert("Please enter a valid engine capacity.");
+      setError("Please enter a valid engine capacity.");
       return;
     }
 
     if (photos.length === 0) {
-      alert("Please keep at least one vehicle photo.");
+      setError("Please keep at least one vehicle photo.");
       return;
     }
 
-    if (photos.length > 8) {
-      alert("You can have a maximum of 8 vehicle photos.");
+    if (photos.length > 10) {
+      setError("You can have a maximum of 10 vehicle photos.");
       return;
     }
 
     if (form.description.trim().length < 20) {
-      alert("Description must contain at least 20 characters.");
+      setError("Description must contain at least 20 characters.");
       return;
     }
+
+    const locationParts = form.location
+      .split(",")
+      .map((part) => part.trim())
+      .filter(Boolean);
 
     try {
       setSaving(true);
 
-      const updatedImages = await Promise.all(
-        photos.map((photo) => {
-          if (photo.isNew && photo.file) {
-            return convertImageToBase64(photo.file);
-          }
-
-          return Promise.resolve(photo.url);
-        }),
-      );
-
-      updateListing(listingId, {
-        name: `${form.make.trim()} ${form.model.trim()}`,
+      // Update the vehicle's actual database record.
+      await api.patch(`/vehicles/${listingId}/`, {
         make: form.make.trim(),
         model: form.model.trim(),
         year,
         condition: form.condition,
-        category: form.category,
+        body_type: form.category,
         price,
-        mileage,
-        fuel: form.fuel,
+        mileage_km: mileage,
+        fuel_type: form.fuel,
         transmission: form.transmission,
-        engineCapacity,
+        engine_capacity_cc: engineCapacity,
         location: form.location.trim(),
+        ...(locationParts.length > 1
+          ? {
+              town: locationParts[0],
+              county: locationParts.slice(1).join(", "),
+            }
+          : {}),
         description: form.description.trim(),
-        images: updatedImages,
-        image: updatedImages[0],
       });
 
-      alert("Vehicle listing updated successfully!");
-      navigate("/dashboard/listings");
-    } catch (error) {
-      console.error("Unable to update vehicle listing:", error);
-      alert(
-        "Unable to update this listing. Your browser may not have enough storage for the selected images. Try using smaller photos.",
+      // Upload newly selected photos separately.
+      const newFiles = photos
+        .filter((photo) => photo.isNew && photo.file)
+        .map((photo) => photo.file as File);
+
+      if (newFiles.length > 0) {
+        const photoData = new FormData();
+
+        newFiles.forEach((file) => {
+          photoData.append("images", file);
+        });
+
+        try {
+          await api.upload(
+            `/vehicles/${listingId}/photos/`,
+            photoData,
+          );
+        } catch (photoError) {
+          console.error("Vehicle details saved, but photo upload failed:", photoError);
+          setError(
+            "Vehicle details were saved, but some new photos could not be uploaded. Please try adding the photos again.",
+          );
+          return;
+        }
+      }
+
+      setSuccess("Your vehicle listing has been updated successfully!");
+
+      setTimeout(() => {
+        navigate("/dashboard/listings");
+      }, 900);
+    } catch (err) {
+      console.error("Unable to update vehicle:", err);
+      setError(
+        "Unable to save your changes. Check your connection and ensure you have permission to edit this vehicle.",
       );
     } finally {
       setSaving(false);
@@ -349,7 +411,19 @@ function EditVehicle() {
     return `KES ${amount.toLocaleString("en-KE")}`;
   };
 
-  if (!listing) {
+  if (loading) {
+    return (
+      <div
+        className="d-flex flex-column align-items-center justify-content-center"
+        style={{ minHeight: "75vh", background: dark, color: gold }}
+      >
+        <div className="spinner-border mb-3" role="status" />
+        Loading vehicle details...
+      </div>
+    );
+  }
+
+  if (error && photos.length === 0 && !form.make) {
     return (
       <div
         className="d-flex flex-column align-items-center justify-content-center text-center p-4"
@@ -360,37 +434,29 @@ function EditVehicle() {
         }}
       >
         <CarFront size={55} color={gold} className="mb-3" />
+        <h3 className="fw-bold">Unable to Load Vehicle</h3>
+        <p style={{ color: muted }}>{error}</p>
 
-        <h3 className="fw-bold">Listing Not Found</h3>
+        <div className="d-flex gap-2 flex-wrap justify-content-center">
+          <button
+            type="button"
+            onClick={() => void fetchVehicle()}
+            className="btn px-4 py-2"
+            style={{ background: gold, color: dark, fontWeight: 700 }}
+          >
+            Retry
+          </button>
 
-        <p style={{ color: muted }}>
-          This vehicle listing may have been deleted or the link is invalid.
-        </p>
-
-        <button
-          type="button"
-          onClick={() => navigate("/dashboard/listings")}
-          className="btn mt-2 px-4 py-2"
-          style={{
-            background: gold,
-            color: dark,
-            fontWeight: 700,
-          }}
-        >
-          <ArrowLeft size={17} className="me-2" />
-          Back to My Listings
-        </button>
-      </div>
-    );
-  }
-
-  if (!initialized) {
-    return (
-      <div
-        className="d-flex align-items-center justify-content-center"
-        style={{ minHeight: "70vh", background: dark, color: gold }}
-      >
-        Loading vehicle details...
+          <button
+            type="button"
+            onClick={() => navigate("/dashboard/listings")}
+            className="btn px-4 py-2"
+            style={{ border: "1px solid #444", color: "#eee" }}
+          >
+            <ArrowLeft size={16} className="me-2" />
+            My Listings
+          </button>
+        </div>
       </div>
     );
   }
@@ -457,6 +523,32 @@ function EditVehicle() {
           </div>
         </div>
 
+        {error && (
+          <div
+            className="alert mb-4"
+            style={{
+              background: "rgba(240,100,100,0.10)",
+              color: "#F08080",
+              border: "1px solid rgba(240,100,100,0.25)",
+            }}
+          >
+            {error}
+          </div>
+        )}
+
+        {success && (
+          <div
+            className="alert mb-4"
+            style={{
+              background: "rgba(60,180,100,0.10)",
+              color: "#79D69A",
+              border: "1px solid rgba(60,180,100,0.25)",
+            }}
+          >
+            {success}
+          </div>
+        )}
+
         <form onSubmit={handleSubmit}>
           <div className="row g-4">
             <div className="col-xl-8">
@@ -481,7 +573,6 @@ function EditVehicle() {
                       style={inputStyle}
                       value={form.make}
                       onChange={(e) => updateField("make", e.target.value)}
-                      placeholder="e.g. Toyota"
                       required
                     />
                   </div>
@@ -493,7 +584,6 @@ function EditVehicle() {
                       style={inputStyle}
                       value={form.model}
                       onChange={(e) => updateField("model", e.target.value)}
-                      placeholder="e.g. Harrier"
                       required
                     />
                   </div>
@@ -520,9 +610,9 @@ function EditVehicle() {
                       value={form.condition}
                       onChange={(e) => updateField("condition", e.target.value)}
                     >
-                      <option>Brand New</option>
-                      <option>Foreign Used</option>
-                      <option>Locally Used</option>
+                      <option value="BRAND_NEW">Brand New</option>
+                      <option value="FOREIGN_USED">Foreign Used</option>
+                      <option value="LOCALLY_USED">Locally Used</option>
                     </select>
                   </div>
 
@@ -534,13 +624,17 @@ function EditVehicle() {
                       value={form.category}
                       onChange={(e) => updateField("category", e.target.value)}
                     >
-                      <option>SUV</option>
-                      <option>Sedan</option>
-                      <option>Hatchback</option>
-                      <option>Pickup</option>
-                      <option>Coupe</option>
-                      <option>Van</option>
-                      <option>Truck</option>
+                      <option value="SUV">SUV</option>
+                      <option value="SEDAN">Sedan</option>
+                      <option value="HATCHBACK">Hatchback</option>
+                      <option value="PICKUP">Pickup</option>
+                      <option value="COUPE">Coupe</option>
+                      <option value="CONVERTIBLE">Convertible</option>
+                      <option value="VAN">Van</option>
+                      <option value="WAGON">Wagon</option>
+                      <option value="TRUCK">Truck</option>
+                      <option value="BUS">Bus</option>
+                      <option value="OTHER">Other</option>
                     </select>
                   </div>
                 </div>
@@ -596,11 +690,12 @@ function EditVehicle() {
                       value={form.fuel}
                       onChange={(e) => updateField("fuel", e.target.value)}
                     >
-                      <option>Petrol</option>
-                      <option>Diesel</option>
-                      <option>Hybrid</option>
-                      <option>Electric</option>
-                      <option>Plug-in Hybrid</option>
+                      <option value="PETROL">Petrol</option>
+                      <option value="DIESEL">Diesel</option>
+                      <option value="HYBRID">Hybrid</option>
+                      <option value="ELECTRIC">Electric</option>
+                      <option value="PLUG_IN_HYBRID">Plug-in Hybrid</option>
+                      <option value="LPG">LPG</option>
                     </select>
                   </div>
 
@@ -614,10 +709,10 @@ function EditVehicle() {
                         updateField("transmission", e.target.value)
                       }
                     >
-                      <option>Automatic</option>
-                      <option>Manual</option>
-                      <option>CVT</option>
-                      <option>Tiptronic</option>
+                      <option value="AUTOMATIC">Automatic</option>
+                      <option value="MANUAL">Manual</option>
+                      <option value="CVT">CVT</option>
+                      <option value="SEMI_AUTOMATIC">Semi Automatic</option>
                     </select>
                   </div>
 
@@ -686,7 +781,6 @@ function EditVehicle() {
                     }}
                     value={form.description}
                     onChange={(e) => updateField("description", e.target.value)}
-                    placeholder="Describe the vehicle, its features and condition..."
                     minLength={20}
                     required
                   />
@@ -712,13 +806,14 @@ function EditVehicle() {
                   </h5>
 
                   <span style={{ color: muted, fontSize: 12 }}>
-                    {photos.length}/8 photos
+                    {photos.length}/10 photos
                   </span>
                 </div>
 
                 <p style={{ color: muted, fontSize: 13 }}>
-                  Manage your listing photos. The first photo will be your main
-                  listing image.
+                  The first photo is used as the main listing image. Existing
+                  uploaded photos are retained; you can remove newly selected
+                  photos before saving.
                 </p>
 
                 <div className="row g-3 mb-3">
@@ -757,25 +852,39 @@ function EditVehicle() {
                           </span>
                         )}
 
-                        <button
-                          type="button"
-                          onClick={() => removePhoto(photo.id)}
-                          className="btn position-absolute top-0 end-0 m-2 p-2"
-                          style={{
-                            background: "#171717E8",
-                            color: "#FF7777",
-                            borderRadius: 7,
-                          }}
-                          aria-label="Remove photo"
-                        >
-                          <Trash2 size={15} />
-                        </button>
+                        {photo.isNew ? (
+                          <button
+                            type="button"
+                            onClick={() => removePhoto(photo.id)}
+                            className="btn position-absolute top-0 end-0 m-2 p-2"
+                            style={{
+                              background: "#171717E8",
+                              color: "#FF7777",
+                              borderRadius: 7,
+                            }}
+                            aria-label="Remove newly selected photo"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        ) : (
+                          <span
+                            className="position-absolute bottom-0 start-0 m-2 px-2 py-1"
+                            style={{
+                              background: "#171717E8",
+                              color: "#79D69A",
+                              borderRadius: 5,
+                              fontSize: 10,
+                            }}
+                          >
+                            UPLOADED
+                          </span>
+                        )}
                       </div>
                     </div>
                   ))}
                 </div>
 
-                {photos.length < 8 && (
+                {photos.length < 10 && (
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
@@ -830,10 +939,7 @@ function EditVehicle() {
                       src={photos[0].url}
                       alt="Vehicle preview"
                       className="w-100"
-                      style={{
-                        height: 210,
-                        objectFit: "cover",
-                      }}
+                      style={{ height: 210, objectFit: "cover" }}
                     />
                   ) : (
                     <div
@@ -853,7 +959,7 @@ function EditVehicle() {
                     padding: "7px 10px",
                   }}
                 >
-                  {form.condition}
+                  {form.condition.replaceAll("_", " ")}
                 </span>
 
                 <h5 className="fw-bold">
@@ -880,12 +986,12 @@ function EditVehicle() {
                   <PreviewItem
                     icon={<Fuel size={16} />}
                     label="Fuel"
-                    value={form.fuel}
+                    value={form.fuel.replaceAll("_", " ")}
                   />
                   <PreviewItem
                     icon={<Settings2 size={16} />}
                     label="Transmission"
-                    value={form.transmission}
+                    value={form.transmission.replaceAll("_", " ")}
                   />
                   <PreviewItem
                     icon={<MapPin size={16} />}
@@ -968,7 +1074,7 @@ function PreviewItem({
   label,
   value,
 }: {
-  icon: React.ReactNode;
+  icon: ReactNode;
   label: string;
   value: string;
 }) {
@@ -988,7 +1094,7 @@ function PreviewItem({
       >
         {value}
       </span>
-    </div>  
+    </div>
   );
 }
 

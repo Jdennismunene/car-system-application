@@ -1,3 +1,4 @@
+
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import {
@@ -15,8 +16,8 @@ import {
 import { useNavigate } from "react-router-dom";
 import gsap from "gsap";
 
-import { useListings } from "../../context/ListingsContext";
 import { useNotifications } from "../../context/NotificationsContext";
+import { api } from "../../services/api";
 
 const gold = "#D6AE55";
 
@@ -35,6 +36,11 @@ type VehicleForm = {
   description: string;
 };
 
+type CreatedVehicle = {
+  id: number;
+  status?: string;
+};
+
 const initialForm: VehicleForm = {
   make: "",
   model: "",
@@ -50,25 +56,52 @@ const initialForm: VehicleForm = {
   description: "",
 };
 
-const convertImageToBase64 = (file: File): Promise<string> => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
+const MAX_PHOTOS = 8;
 
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        resolve(reader.result);
-      } else {
-        reject(new Error("Could not process the selected image."));
-      }
-    };
-
-    reader.onerror = () => {
-      reject(new Error("Failed to read the selected image."));
-    };
-
-    reader.readAsDataURL(file);
-  });
+const conditionMap: Record<string, string> = {
+  "Brand New": "BRAND_NEW",
+  "Foreign Used": "FOREIGN_USED",
+  "Locally Used": "LOCALLY_USED",
 };
+
+const categoryMap: Record<string, string> = {
+  SUV: "SUV",
+  Sedan: "SEDAN",
+  Hatchback: "HATCHBACK",
+  Pickup: "PICKUP",
+  Coupe: "COUPE",
+  Convertible: "CONVERTIBLE",
+  Van: "VAN",
+  Wagon: "WAGON",
+  Truck: "TRUCK",
+  Bus: "BUS",
+  Other: "OTHER",
+};
+
+const fuelMap: Record<string, string> = {
+  Petrol: "PETROL",
+  Diesel: "DIESEL",
+  Hybrid: "HYBRID",
+  Electric: "ELECTRIC",
+  "Plug-in Hybrid": "PLUG_IN_HYBRID",
+};
+
+const transmissionMap: Record<string, string> = {
+  Automatic: "AUTOMATIC",
+  Manual: "MANUAL",
+  CVT: "CVT",
+  "Semi-Automatic": "SEMI_AUTOMATIC",
+};
+
+function engineCapacityToCc(value: string): number {
+  const parsed = Number.parseFloat(value);
+
+  if (value.toLowerCase().includes("l") || parsed <= 20) {
+    return Math.round(parsed * 1000);
+  }
+
+  return Math.round(parsed);
+}
 
 function AddVehicle() {
   const navigate = useNavigate();
@@ -76,7 +109,6 @@ function AddVehicle() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const previewUrlsRef = useRef<string[]>([]);
 
-  const { addListing } = useListings();
   const { addNotification } = useNotifications();
 
   const [form, setForm] = useState<VehicleForm>(initialForm);
@@ -85,6 +117,8 @@ function AddVehicle() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [success, setSuccess] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [createdVehicleId, setCreatedVehicleId] = useState<number | null>(null);
+  const [photoUploadWarning, setPhotoUploadWarning] = useState("");
 
   useEffect(() => {
     const ctx = gsap.context(() => {
@@ -156,11 +190,11 @@ function AddVehicle() {
       alert("Please select image files only.");
     }
 
-    const remainingSlots = 8 - photos.length;
+    const remainingSlots = MAX_PHOTOS - photos.length;
     const acceptedFiles = validFiles.slice(0, remainingSlots);
 
     if (validFiles.length > remainingSlots) {
-      alert("You can upload a maximum of 8 vehicle photos.");
+      alert(`You can upload a maximum of ${MAX_PHOTOS} vehicle photos.`);
     }
 
     if (!acceptedFiles.length) {
@@ -190,6 +224,7 @@ function AddVehicle() {
 
     if (previewToRemove) {
       URL.revokeObjectURL(previewToRemove);
+
       previewUrlsRef.current = previewUrlsRef.current.filter(
         (url) => url !== previewToRemove,
       );
@@ -209,6 +244,8 @@ function AddVehicle() {
     setErrors({});
     setSuccess(false);
     setSaving(false);
+    setCreatedVehicleId(null);
+    setPhotoUploadWarning("");
 
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -216,8 +253,13 @@ function AddVehicle() {
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
 
-    if (!form.make.trim()) newErrors.make = "Vehicle make is required.";
-    if (!form.model.trim()) newErrors.model = "Vehicle model is required.";
+    if (!form.make.trim()) {
+      newErrors.make = "Vehicle make is required.";
+    }
+
+    if (!form.model.trim()) {
+      newErrors.model = "Vehicle model is required.";
+    }
 
     const year = Number(form.year);
 
@@ -230,7 +272,7 @@ function AddVehicle() {
       newErrors.year = "Enter a valid manufacturing year.";
     }
 
-    if (!form.category) {
+    if (!form.category || !categoryMap[form.category]) {
       newErrors.category = "Select a vehicle category.";
     }
 
@@ -243,20 +285,25 @@ function AddVehicle() {
     }
 
     if (
-      !form.mileage ||
+      form.mileage === "" ||
       !Number.isFinite(Number(form.mileage)) ||
       Number(form.mileage) < 0
     ) {
       newErrors.mileage = "Enter a valid mileage.";
     }
 
-    if (!form.fuel) newErrors.fuel = "Select a fuel type.";
+    if (!form.fuel || !fuelMap[form.fuel]) {
+      newErrors.fuel = "Select a fuel type.";
+    }
 
-    if (!form.transmission) {
+    if (
+      !form.transmission ||
+      !transmissionMap[form.transmission]
+    ) {
       newErrors.transmission = "Select a transmission type.";
     }
 
-    const engineCapacity = Number.parseFloat(form.engineCapacity);
+    const engineCapacity = engineCapacityToCc(form.engineCapacity);
 
     if (
       !form.engineCapacity.trim() ||
@@ -295,36 +342,65 @@ function AddVehicle() {
     }
 
     setSaving(true);
+    setPhotoUploadWarning("");
 
     try {
-      const imageData = await Promise.all(
-        photos.map((photo) => convertImageToBase64(photo)),
-      );
-
       const vehicleName = `${form.make.trim()} ${form.model.trim()}`;
 
-      addListing({
-        name: vehicleName,
-        make: form.make.trim(),
-        model: form.model.trim(),
-        year: Number(form.year),
-        price: Number(form.price),
-        location: form.location.trim(),
-        category: form.category,
-        mileage: Number(form.mileage),
-        image: imageData[0],
-        images: imageData,
-        condition: form.condition,
-        fuel: form.fuel,
-        transmission: form.transmission,
-        engineCapacity: Number.parseFloat(form.engineCapacity),
-        description: form.description.trim(),
+      // STEP 1: Create the vehicle listing in Django.
+      const createdVehicle = await api.post<CreatedVehicle>(
+        "/vehicles/",
+        {
+          make: form.make.trim(),
+          model: form.model.trim(),
+          year: Number(form.year),
+          condition: conditionMap[form.condition],
+          body_type: categoryMap[form.category],
+          price: Number(form.price),
+          mileage_km: Number(form.mileage),
+          fuel_type: fuelMap[form.fuel],
+          transmission: transmissionMap[form.transmission],
+          engine_capacity_cc: engineCapacityToCc(form.engineCapacity),
+          purpose: "SALE",
+          location: form.location.trim(),
+          description: form.description.trim(),
+        },
+      );
+
+      if (!createdVehicle?.id) {
+        throw new Error(
+          "The server did not return the new vehicle ID. Please check your listings before trying again.",
+        );
+      }
+
+      setCreatedVehicleId(createdVehicle.id);
+
+      // STEP 2: Upload vehicle photos using multipart/form-data.
+      const photoData = new FormData();
+
+      photos.forEach((photo) => {
+        photoData.append("images", photo);
       });
 
-      // Add a notification after the listing has been created.
+      try {
+        await api.upload(
+          `/vehicles/${createdVehicle.id}/photos/`,
+          photoData,
+        );
+      } catch (photoError) {
+        console.error("Vehicle created, but photo upload failed:", photoError);
+
+        setPhotoUploadWarning(
+          photoError instanceof Error
+            ? photoError.message
+            : "Your vehicle was created, but its photos could not be uploaded.",
+        );
+      }
+
+      // STEP 3: Add a dashboard notification.
       addNotification({
         title: "Vehicle listing submitted",
-        message: `Your ${vehicleName} (${form.year}) has been submitted successfully and is awaiting review.`,
+        message: `Your ${vehicleName} (${form.year}) has been submitted and is awaiting review.`,
         type: "listing",
       });
 
@@ -332,9 +408,13 @@ function AddVehicle() {
     } catch (error) {
       console.error("Could not create vehicle listing:", error);
 
-      alert(
-        "Your listing could not be saved. The photos may be too large for browser storage. Try using smaller images.",
-      );
+      setErrors((previous) => ({
+        ...previous,
+        submit:
+          error instanceof Error
+            ? error.message
+            : "Something went wrong while creating your listing.",
+      }));
     } finally {
       setSaving(false);
     }
@@ -408,10 +488,28 @@ function AddVehicle() {
           <h3 className="fw-bold mb-2">Listing Created!</h3>
 
           <p style={{ color: "#999", lineHeight: 1.7 }}>
-            Your vehicle has been added successfully. It is now saved in your
-            listings and marked as pending review. A notification has also been
-            added to your notification center.
+            Your vehicle has been saved to the CaRz database and submitted
+            for review.
           </p>
+
+          {photoUploadWarning && (
+            <div
+              className="rounded-3 p-3 text-start my-3"
+              style={{
+                background: "rgba(240,128,128,0.08)",
+                border: "1px solid rgba(240,128,128,0.3)",
+                color: "#F0A0A0",
+                fontSize: 13,
+              }}
+            >
+              <strong>Photo upload needs attention.</strong>
+              <div className="mt-1">{photoUploadWarning}</div>
+              <div className="mt-2">
+                Your vehicle listing exists, but some or all of its photos
+                may still need to be uploaded.
+              </div>
+            </div>
+          )}
 
           <div
             className="rounded-3 p-3 text-start my-4"
@@ -426,12 +524,21 @@ function AddVehicle() {
             </div>
 
             <div className="small mt-2" style={{ color: "#999" }}>
-              {photos.length} photos uploaded · {form.location}
+              {photoUploadWarning
+                ? "Photo upload incomplete"
+                : `${photos.length} photos uploaded`}{" "}
+              · {form.location}
             </div>
 
             <div className="small mt-2" style={{ color: gold }}>
               Status: Pending Review
             </div>
+
+            {createdVehicleId && (
+              <div className="small mt-2" style={{ color: "#777" }}>
+                Listing ID: #{createdVehicleId}
+              </div>
+            )}
           </div>
 
           <div className="d-flex flex-column flex-sm-row gap-2">
@@ -467,7 +574,6 @@ function AddVehicle() {
       className="container-fluid px-3 px-md-4 py-4"
       style={{ color: "#F5F5F5", minHeight: "100vh" }}
     >
-      {/* HEADING */}
       <div className="add-vehicle-heading mb-4">
         <button
           type="button"
@@ -500,10 +606,21 @@ function AddVehicle() {
       </div>
 
       <form onSubmit={handleSubmit} noValidate>
+        {errors.submit && (
+          <div
+            className="alert mb-4"
+            style={{
+              background: "rgba(220,70,70,0.1)",
+              border: "1px solid rgba(220,70,70,0.3)",
+              color: "#F08080",
+            }}
+          >
+            {errors.submit}
+          </div>
+        )}
+
         <div className="row g-4">
-          {/* FORM COLUMN */}
           <div className="col-12 col-xl-8">
-            {/* VEHICLE INFORMATION */}
             <section className="listing-form-section" style={sectionStyle}>
               <div className="d-flex align-items-center gap-3 mb-4">
                 <div
@@ -609,15 +726,14 @@ function AddVehicle() {
                     className="form-select rounded-3"
                     style={inputStyle}
                   >
-                    <option>Foreign Used</option>
-                    <option>Locally Used</option>
-                    <option>Brand New</option>
+                    <option value="Foreign Used">Foreign Used</option>
+                    <option value="Locally Used">Locally Used</option>
+                    <option value="Brand New">Brand New</option>
                   </select>
                 </div>
               </div>
             </section>
 
-            {/* VEHICLE SPECIFICATIONS */}
             <section className="listing-form-section" style={sectionStyle}>
               <div className="mb-4">
                 <h5 className="fw-bold mb-1">Technical Specifications</h5>
@@ -646,14 +762,14 @@ function AddVehicle() {
 
                 <div className="col-12 col-md-6">
                   <label className="form-label" style={labelStyle}>
-                    Engine Capacity *
+                    Engine Capacity (CC) *
                   </label>
                   <input
                     name="engineCapacity"
                     value={form.engineCapacity}
                     onChange={updateField}
                     className="form-control rounded-3"
-                    placeholder="e.g. 2.8L"
+                    placeholder="e.g. 2800 or 2.8L"
                     style={inputStyle}
                   />
                   <FieldError name="engineCapacity" />
@@ -695,13 +811,13 @@ function AddVehicle() {
                     <option value="Automatic">Automatic</option>
                     <option value="Manual">Manual</option>
                     <option value="CVT">CVT</option>
+                    <option value="Semi-Automatic">Semi-Automatic</option>
                   </select>
                   <FieldError name="transmission" />
                 </div>
               </div>
             </section>
 
-            {/* PRICING AND LOCATION */}
             <section className="listing-form-section" style={sectionStyle}>
               <div className="mb-4">
                 <h5 className="fw-bold mb-1">Pricing & Location</h5>
@@ -745,7 +861,6 @@ function AddVehicle() {
               </div>
             </section>
 
-            {/* DESCRIPTION */}
             <section className="listing-form-section" style={sectionStyle}>
               <div className="mb-3">
                 <h5 className="fw-bold mb-1">Vehicle Description</h5>
@@ -776,13 +891,12 @@ function AddVehicle() {
               </div>
             </section>
 
-            {/* PHOTO UPLOAD */}
             <section className="listing-form-section" style={sectionStyle}>
               <div className="d-flex justify-content-between align-items-center mb-3">
                 <div>
                   <h5 className="fw-bold mb-1">Vehicle Photos</h5>
                   <small style={{ color: "#888" }}>
-                    Upload up to 8 clear vehicle photos.
+                    Upload up to {MAX_PHOTOS} clear vehicle photos.
                   </small>
                 </div>
 
@@ -817,7 +931,7 @@ function AddVehicle() {
                 </div>
 
                 <small style={{ color: "#777" }}>
-                  PNG, JPG or WEBP · Maximum 8 photos
+                  PNG, JPG or WEBP · Maximum {MAX_PHOTOS} photos
                 </small>
 
                 <div className="mt-3">
@@ -883,7 +997,6 @@ function AddVehicle() {
               )}
             </section>
 
-            {/* FORM ACTIONS */}
             <div className="d-flex flex-column flex-sm-row gap-3 mb-4">
               <button
                 type="button"
@@ -911,13 +1024,12 @@ function AddVehicle() {
                   opacity: saving ? 0.75 : 1,
                 }}
               >
-                {saving ? "Saving Listing..." : "Publish Vehicle Listing"}
+                {saving ? "Creating Listing..." : "Publish Vehicle Listing"}
                 {!saving && <ArrowRight size={18} />}
               </button>
             </div>
           </div>
 
-          {/* PREVIEW COLUMN */}
           <div className="col-12 col-xl-4">
             <div
               className="listing-preview position-sticky"

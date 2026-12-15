@@ -10,6 +10,7 @@ from .views import (
     UserProfileView,
     PasswordResetRequestView,
     PasswordResetConfirmView,
+    AdminUserListView,
 )
 
 
@@ -18,6 +19,11 @@ urlpatterns = [
     path("login/", TokenObtainPairView.as_view(), name="login"),
     path("token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
     path("profile/", UserProfileView.as_view(), name="profile"),
+    path(
+    "admin/users/",
+    AdminUserListView.as_view(),
+    name="admin-users",
+),
 
     path(
         "password-reset/",

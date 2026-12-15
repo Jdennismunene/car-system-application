@@ -13,6 +13,9 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 
 gsap.registerPlugin(ScrollTrigger);
 
+const gold = "#D6AE55";
+const lightGold = "#F2D58A";
+
 const benefits = [
   {
     number: "01",
@@ -20,7 +23,6 @@ const benefits = [
     title: "Verified Listings",
     description:
       "Discover vehicles from verified sellers and trusted providers. We prioritize transparency and confidence in every transaction.",
-    accent: "#A78BFA",
   },
   {
     number: "02",
@@ -28,7 +30,6 @@ const benefits = [
     title: "Effortless Discovery",
     description:
       "Find your ideal vehicle with convenient search and filtering options based on price, model, location, and more.",
-    accent: "#60A5FA",
   },
   {
     number: "03",
@@ -36,7 +37,6 @@ const benefits = [
     title: "Everything in One Place",
     description:
       "Buy, sell, rent, or book a ride through one convenient automotive platform.",
-    accent: "#C084FC",
   },
   {
     number: "04",
@@ -44,7 +44,6 @@ const benefits = [
     title: "Reliable Support",
     description:
       "Get assistance when navigating vehicle listings, communicating with providers, and managing your bookings.",
-    accent: "#38BDF8",
   },
 ];
 
@@ -136,21 +135,20 @@ function WhyChooseUs() {
       id="about"
       className="position-relative overflow-hidden py-5"
       style={{
-        background:
-          "linear-gradient(180deg, #090A12 0%, #0D0C19 55%, #090A12 100%)",
+        background: "#080808",
         color: "#FFFFFF",
       }}
     >
-      {/* Background decorative glow */}
+      {/* Decorative gold accents */}
       <div
         className="position-absolute rounded-circle"
         style={{
-          width: "420px",
-          height: "420px",
-          background: "rgba(124, 58, 237, 0.12)",
-          filter: "blur(120px)",
-          top: "10%",
-          left: "-180px",
+          width: "300px",
+          height: "300px",
+          background: "rgba(214, 174, 85, 0.07)",
+          filter: "blur(100px)",
+          top: "5%",
+          left: "-150px",
           pointerEvents: "none",
         }}
       />
@@ -158,12 +156,12 @@ function WhyChooseUs() {
       <div
         className="position-absolute rounded-circle"
         style={{
-          width: "400px",
-          height: "400px",
-          background: "rgba(37, 99, 235, 0.10)",
-          filter: "blur(120px)",
+          width: "300px",
+          height: "300px",
+          background: "rgba(214, 174, 85, 0.06)",
+          filter: "blur(100px)",
           bottom: "0",
-          right: "-180px",
+          right: "-150px",
           pointerEvents: "none",
         }}
       />
@@ -177,15 +175,15 @@ function WhyChooseUs() {
           <div
             className="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-pill mb-3"
             style={{
-              background: "rgba(139, 92, 246, 0.12)",
-              border: "1px solid rgba(167, 139, 250, 0.25)",
-              color: "#C4B5FD",
+              background: "#17130B",
+              border: "1px solid rgba(214, 174, 85, 0.35)",
+              color: gold,
               fontSize: "12px",
               letterSpacing: "1.5px",
               fontWeight: 700,
             }}
           >
-            <Sparkles size={15} />
+            <Sparkles size={15} color={gold} />
             THE CaRz ADVANTAGE
           </div>
 
@@ -193,22 +191,13 @@ function WhyChooseUs() {
             className="fw-bold display-5 mb-3"
             style={{ letterSpacing: "-1.5px" }}
           >
-            More Than Just a{" "}
-            <span
-              style={{
-                background: "linear-gradient(90deg, #A78BFA, #60A5FA)",
-                WebkitBackgroundClip: "text",
-                WebkitTextFillColor: "transparent",
-              }}
-            >
-              Car Platform.
-            </span>
+            More Than Just a <span style={{ color: gold }}>Car Platform.</span>
           </h2>
 
           <p
             className="mb-0 mx-auto"
             style={{
-              color: "#A1A1B5",
+              color: "#A3A3A3",
               fontSize: "16px",
               lineHeight: 1.8,
               maxWidth: "620px",
@@ -232,9 +221,8 @@ function WhyChooseUs() {
                   onMouseEnter={handleCardEnter}
                   onMouseLeave={handleCardLeave}
                   style={{
-                    background:
-                      "linear-gradient(145deg, rgba(30, 27, 49, 0.9), rgba(17, 18, 31, 0.95))",
-                    border: "1px solid rgba(167, 139, 250, 0.14)",
+                    background: "#141414",
+                    border: "1px solid rgba(214, 174, 85, 0.18)",
                     transition: "border-color 0.3s ease",
                   }}
                 >
@@ -244,9 +232,9 @@ function WhyChooseUs() {
                       style={{
                         width: "52px",
                         height: "52px",
-                        background: `${benefit.accent}18`,
-                        border: `1px solid ${benefit.accent}45`,
-                        color: benefit.accent,
+                        background: "#211B0E",
+                        border: "1px solid rgba(214, 174, 85, 0.35)",
+                        color: gold,
                       }}
                     >
                       <Icon size={25} strokeWidth={1.8} />
@@ -255,7 +243,7 @@ function WhyChooseUs() {
                     <span
                       className="fw-bold"
                       style={{
-                        color: "rgba(255,255,255,0.22)",
+                        color: "rgba(214, 174, 85, 0.3)",
                         fontSize: "24px",
                       }}
                     >
@@ -268,7 +256,7 @@ function WhyChooseUs() {
                   <p
                     className="mb-0"
                     style={{
-                      color: "#A1A1B5",
+                      color: "#A3A3A3",
                       fontSize: "13px",
                       lineHeight: 1.8,
                     }}
@@ -281,7 +269,7 @@ function WhyChooseUs() {
                     style={{
                       width: "55px",
                       height: "3px",
-                      background: benefit.accent,
+                      background: gold,
                       borderRadius: "0 5px 0 0",
                     }}
                   />
@@ -309,8 +297,7 @@ function WhyChooseUs() {
               <div
                 className="position-absolute top-0 start-0 w-100 h-100"
                 style={{
-                  background:
-                    "linear-gradient(0deg, rgba(9,10,18,0.85), transparent 65%)",
+                  background: "rgba(0, 0, 0, 0.25)",
                 }}
               />
 
@@ -318,8 +305,9 @@ function WhyChooseUs() {
                 <span
                   className="d-inline-block px-3 py-2 rounded-pill mb-3"
                   style={{
-                    background: "rgba(139,92,246,0.2)",
-                    color: "#DDD6FE",
+                    background: "#211B0E",
+                    border: "1px solid rgba(214, 174, 85, 0.4)",
+                    color: lightGold,
                     fontSize: "11px",
                     fontWeight: 700,
                     letterSpacing: "1px",
@@ -328,12 +316,12 @@ function WhyChooseUs() {
                   YOUR JOURNEY STARTS HERE
                 </span>
 
-                <h3 className="fw-bold mb-0">
+                <h3 className="fw-bold mb-0 text-white">
                   Every Drive.
                   <br />
                   Every Deal.
                   <br />
-                  One Destination.
+                  <span style={{ color: lightGold }}>One Destination.</span>
                 </h3>
               </div>
             </div>
@@ -344,7 +332,7 @@ function WhyChooseUs() {
               <span
                 className="text-uppercase fw-bold"
                 style={{
-                  color: "#A78BFA",
+                  color: gold,
                   fontSize: "12px",
                   letterSpacing: "2px",
                 }}
@@ -354,7 +342,7 @@ function WhyChooseUs() {
 
               <h3 className="fw-bold mt-3 mb-3 display-6">
                 Everything Automotive,
-                <span className="d-block" style={{ color: "#A78BFA" }}>
+                <span className="d-block" style={{ color: gold }}>
                   Simplified.
                 </span>
               </h3>
@@ -362,7 +350,7 @@ function WhyChooseUs() {
               <p
                 className="mb-4"
                 style={{
-                  color: "#A1A1B5",
+                  color: "#A3A3A3",
                   lineHeight: 1.8,
                   fontSize: "14px",
                 }}
@@ -380,12 +368,12 @@ function WhyChooseUs() {
                   >
                     <CheckCircle2
                       size={19}
-                      color="#A78BFA"
+                      color={gold}
                       className="flex-shrink-0"
                     />
                     <span
                       style={{
-                        color: "#D5D4E0",
+                        color: "#D5D5D5",
                         fontSize: "14px",
                       }}
                     >
@@ -397,11 +385,12 @@ function WhyChooseUs() {
 
               <a
                 href="#vehicles"
-                className="btn rounded-pill px-4 py-3 mt-4 d-inline-flex align-items-center gap-2 fw-semibold text-white"
+                className="btn rounded-pill px-4 py-3 mt-4 d-inline-flex align-items-center gap-2 fw-semibold"
                 style={{
-                  background: "linear-gradient(100deg, #7C3AED, #2563EB)",
-                  border: "none",
-                  boxShadow: "0 8px 30px rgba(124,58,237,0.25)",
+                  background: gold,
+                  color: "#080808",
+                  border: "1px solid transparent",
+                  boxShadow: "0 8px 25px rgba(214, 174, 85, 0.15)",
                 }}
               >
                 Explore CaRz

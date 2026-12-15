@@ -1,140 +1,132 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Users,
   Building2,
   CarFront,
-  Wallet,
   TrendingUp,
   CalendarDays,
   ShieldCheck,
   ArrowUpRight,
   Clock3,
   AlertCircle,
-  Route,
-  UserPlus,
-  ClipboardList,
+  RefreshCw,
+  Wallet,
+  Activity,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import gsap from "gsap";
+import { api } from "../../services/api";
 
 const gold = "#D6AE55";
 const lightGold = "#F2D58A";
 const muted = "#999999";
 
-const statistics = [
-  {
-    label: "Total Users",
-    value: "2,845",
-    change: "+12.8%",
-    positive: true,
-    description: "Compared to last month",
-    Icon: Users,
-    color: "#75B9FF",
-  },
-  {
-    label: "Registered Dealers",
-    value: "186",
-    change: "+8.4%",
-    positive: true,
-    description: "Compared to last month",
-    Icon: Building2,
-    color: "#B995F4",
-  },
-  {
-    label: "Registered Drivers",
-    value: "324",
-    change: "+15.2%",
-    positive: true,
-    description: "Compared to last month",
-    Icon: CarFront,
-    color: "#75D6A0",
-  },
-  {
-    label: "Platform Revenue",
-    value: "KES 845K",
-    change: "+9.6%",
-    positive: true,
-    description: "Compared to last month",
-    Icon: Wallet,
-    color: gold,
-  },
-];
+type ApiUser = {
+  id: number;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  role: "CUSTOMER" | "DEALER" | "DRIVER";
+  is_active: boolean;
+  date_joined: string;
+};
 
-const monthlyRevenue = [
-  { month: "Jan", value: 42 },
-  { month: "Feb", value: 55 },
-  { month: "Mar", value: 48 },
-  { month: "Apr", value: 68 },
-  { month: "May", value: 60 },
-  { month: "Jun", value: 76 },
-  { month: "Jul", value: 65 },
-  { month: "Aug", value: 85 },
-  { month: "Sep", value: 72 },
-  { month: "Oct", value: 91 },
-  { month: "Nov", value: 82 },
-  { month: "Dec", value: 100 },
-];
+type ApiVehicle = {
+  id: number;
+  make?: string;
+  model?: string;
+  status?: string;
+};
 
-const activities = [
-  {
-    title: "New dealer registration",
-    description: "Prime Motors registered a dealer account.",
-    time: "12 minutes ago",
-    Icon: Building2,
-    color: "#75B9FF",
-  },
-  {
-    title: "Vehicle listing submitted",
-    description: "Toyota Harrier 2022 submitted for approval.",
-    time: "35 minutes ago",
-    Icon: CarFront,
-    color: gold,
-  },
-  {
-    title: "New driver registration",
-    description: "A new driver joined the CaRz platform.",
-    time: "1 hour ago",
-    Icon: UserPlus,
-    color: "#75D6A0",
-  },
-  {
-    title: "Ride booking received",
-    description: "A passenger submitted a new ride request.",
-    time: "2 hours ago",
-    Icon: Route,
-    color: "#B995F4",
-  },
-];
+type DashboardData = {
+  users: ApiUser[];
+  vehicles: ApiVehicle[];
+};
 
-const quickActions = [
-  {
-    title: "Manage Users",
-    description: "View and manage platform accounts",
-    path: "/admin/users",
-    Icon: Users,
-  },
-  {
-    title: "Review Listings",
-    description: "Manage submitted vehicles",
-    path: "/admin/vehicles",
-    Icon: CarFront,
-  },
-  {
-    title: "Verify Accounts",
-    description: "Review pending documents",
-    path: "/admin/verifications",
-    Icon: ShieldCheck,
-  },
-  {
-    title: "View Bookings",
-    description: "Monitor rides and rentals",
-    path: "/admin/rides",
-    Icon: CalendarDays,
-  },
-];
+type StatCard = {
+  label: string;
+  value: string;
+  description: string;
+  Icon: typeof Users;
+  color: string;
+};
+
+function extractArray<T>(response: unknown): T[] {
+  if (Array.isArray(response)) return response as T[];
+
+  if (
+    response &&
+    typeof response === "object" &&
+    "results" in response &&
+    Array.isArray((response as { results: unknown }).results)
+  ) {
+    return (response as { results: T[] }).results;
+  }
+
+  return [];
+}
 
 function AdminOverview() {
   const pageRef = useRef<HTMLDivElement | null>(null);
+
+  const [data, setData] = useState<DashboardData>({
+    users: [],
+    vehicles: [],
+  });
+
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [usersError, setUsersError] = useState("");
+  const [vehiclesError, setVehiclesError] = useState("");
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+
+  const fetchDashboardData = useCallback(async (manual = false) => {
+    if (manual) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+
+    setUsersError("");
+    setVehiclesError("");
+
+    const [usersResult, vehiclesResult] = await Promise.allSettled([
+      api.get<unknown>("/accounts/admin/users/"),
+      api.get<unknown>("/vehicles/"),
+    ]);
+
+    if (usersResult.status === "fulfilled") {
+      setData((previous) => ({
+        ...previous,
+        users: extractArray<ApiUser>(usersResult.value),
+      }));
+    } else {
+      setUsersError("Unable to load user statistics. Check your admin access.");
+    }
+
+    if (vehiclesResult.status === "fulfilled") {
+      setData((previous) => ({
+        ...previous,
+        vehicles: extractArray<ApiVehicle>(vehiclesResult.value),
+      }));
+    } else {
+      setVehiclesError("Unable to load vehicle records.");
+    }
+
+    setLastUpdated(new Date());
+    setLoading(false);
+    setRefreshing(false);
+  }, []);
+
+  useEffect(() => {
+    fetchDashboardData();
+
+    const interval = window.setInterval(() => {
+      fetchDashboardData(true);
+    }, 30000);
+
+    return () => window.clearInterval(interval);
+  }, [fetchDashboardData]);
 
   useEffect(() => {
     const context = gsap.context(() => {
@@ -167,11 +159,124 @@ function AdminOverview() {
     return () => context.revert();
   }, []);
 
+  const totalUsers = data.users.length;
+  const dealers = data.users.filter((user) => user.role === "DEALER").length;
+  const drivers = data.users.filter((user) => user.role === "DRIVER").length;
+  const customers = data.users.filter(
+    (user) => user.role === "CUSTOMER",
+  ).length;
+
+  const activeUsers = data.users.filter((user) => user.is_active).length;
+
+  const suspendedUsers = data.users.filter((user) => !user.is_active).length;
+
+  const activeVehicles = data.vehicles.filter(
+    (vehicle) => vehicle.status === "ACTIVE",
+  ).length;
+
+  const pendingVehicles = data.vehicles.filter(
+    (vehicle) => vehicle.status === "PENDING",
+  ).length;
+
+  const statistics: StatCard[] = [
+    {
+      label: "Total Users",
+      value: loading ? "..." : totalUsers.toLocaleString("en-KE"),
+      description: usersError
+        ? "Data unavailable"
+        : `${customers} registered customers`,
+      Icon: Users,
+      color: "#75B9FF",
+    },
+    {
+      label: "Registered Dealers",
+      value: loading ? "..." : dealers.toLocaleString("en-KE"),
+      description: "Dealer accounts",
+      Icon: Building2,
+      color: "#B995F4",
+    },
+    {
+      label: "Registered Drivers",
+      value: loading ? "..." : drivers.toLocaleString("en-KE"),
+      description: "Driver accounts",
+      Icon: CarFront,
+      color: "#75D6A0",
+    },
+    {
+      label: "Vehicle Records",
+      value: loading ? "..." : data.vehicles.length.toLocaleString("en-KE"),
+      description: vehiclesError
+        ? "Data unavailable"
+        : "Records returned by vehicle API",
+      Icon: Wallet,
+      color: gold,
+    },
+  ];
+
   const panelStyle = {
     background: "linear-gradient(145deg, #191919, #111111)",
     border: "1px solid rgba(214,174,85,0.14)",
     borderRadius: "16px",
+    minWidth: 0,
   };
+
+  const quickActions = [
+    {
+      title: "Manage Users",
+      description: "View platform accounts",
+      path: "/admin/users",
+      Icon: Users,
+    },
+    {
+      title: "Review Listings",
+      description: "Manage vehicle listings",
+      path: "/admin/vehicles",
+      Icon: CarFront,
+    },
+    {
+      title: "Verify Accounts",
+      description: "Review account documents",
+      path: "/admin/verifications",
+      Icon: ShieldCheck,
+    },
+    {
+      title: "View Bookings",
+      description: "Monitor rides and rentals",
+      path: "/admin/rides",
+      Icon: CalendarDays,
+    },
+  ];
+
+  const pendingActions = [
+    {
+      title: "Active Accounts",
+      description: "User accounts currently enabled",
+      count: activeUsers,
+      Icon: Users,
+      path: "/admin/users",
+    },
+    {
+      title: "Suspended Accounts",
+      description: "Accounts currently disabled",
+      count: suspendedUsers,
+      Icon: ShieldCheck,
+      path: "/admin/users",
+    },
+    {
+      title: "Pending Vehicle Listings",
+      description: "Listings awaiting approval in returned records",
+      count: pendingVehicles,
+      Icon: CarFront,
+      path: "/admin/vehicles",
+    },
+    {
+      title: "Active Vehicle Listings",
+      description: "Listings marked active in returned records",
+      count: activeVehicles,
+      Icon: Building2,
+      path: "/admin/vehicles",
+    },
+  ];
 
   return (
     <div
@@ -198,23 +303,77 @@ function AdminOverview() {
             <p className="mb-0" style={{ color: muted }}>
               Here's what's happening across your CaRz platform.
             </p>
+
+            {lastUpdated && (
+              <small className="d-block mt-2" style={{ color: "#777" }}>
+                Last updated: {lastUpdated.toLocaleTimeString("en-KE")}
+              </small>
+            )}
           </div>
 
-          <div
-            className="d-flex align-items-center gap-2 px-3 py-2"
-            style={{
-              background: "#191919",
-              border: "1px solid #343434",
-              borderRadius: "9px",
-              color: "#ccc",
-              fontSize: "13px",
-            }}
-          >
-            <CalendarDays size={16} color={gold} />
-            Platform Overview
+          <div className="d-flex flex-wrap align-items-center gap-2">
+            <div
+              className="d-flex align-items-center gap-2 px-3 py-2"
+              style={{
+                background: "#191919",
+                border: "1px solid #343434",
+                borderRadius: "9px",
+                color: "#ccc",
+                fontSize: "13px",
+              }}
+            >
+              <CalendarDays size={16} color={gold} />
+              Platform Overview
+            </div>
+
+            <button
+              type="button"
+              onClick={() => fetchDashboardData(true)}
+              disabled={refreshing}
+              className="btn d-flex align-items-center gap-2 px-3 py-2"
+              style={{
+                background: "rgba(214,174,85,0.12)",
+                border: "1px solid rgba(214,174,85,0.3)",
+                borderRadius: "9px",
+                color: lightGold,
+                fontSize: "13px",
+              }}
+            >
+              <RefreshCw size={15} className={refreshing ? "spin" : ""} />
+              {refreshing ? "Refreshing..." : "Refresh"}
+            </button>
           </div>
         </div>
       </div>
+
+      {/* Errors */}
+      {usersError && (
+        <div
+          className="alert mb-3 d-flex align-items-center gap-2"
+          style={{
+            background: "rgba(220,53,69,0.09)",
+            border: "1px solid rgba(220,53,69,0.25)",
+            color: "#ff9999",
+          }}
+        >
+          <AlertCircle size={18} />
+          {usersError}
+        </div>
+      )}
+
+      {vehiclesError && (
+        <div
+          className="alert mb-3 d-flex align-items-center gap-2"
+          style={{
+            background: "rgba(220,53,69,0.09)",
+            border: "1px solid rgba(220,53,69,0.25)",
+            color: "#ff9999",
+          }}
+        >
+          <AlertCircle size={18} />
+          {vehiclesError}
+        </div>
+      )}
 
       {/* Statistics */}
       <div className="row g-3 mb-4">
@@ -248,19 +407,9 @@ function AdminOverview() {
 
                 <h3 className="fw-bold mb-2">{stat.value}</h3>
 
-                <div className="d-flex flex-wrap align-items-center gap-2">
-                  <span
-                    className="d-flex align-items-center gap-1 small fw-semibold"
-                    style={{ color: "#75D6A0" }}
-                  >
-                    <TrendingUp size={14} />
-                    {stat.change}
-                  </span>
-
-                  <span className="small" style={{ color: "#777" }}>
-                    {stat.description}
-                  </span>
-                </div>
+                <span className="small" style={{ color: "#777" }}>
+                  {stat.description}
+                </span>
               </div>
             </div>
           );
@@ -274,77 +423,50 @@ function AdminOverview() {
             className="admin-overview-panel h-100 p-3 p-lg-4"
             style={panelStyle}
           >
-            <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+            <div className="d-flex justify-content-between align-items-center gap-3 mb-4">
               <div>
                 <h5 className="fw-bold mb-1">Revenue Overview</h5>
                 <p className="small mb-0" style={{ color: muted }}>
-                  Monthly platform revenue performance
+                  Platform income and transaction performance
                 </p>
               </div>
 
+              <Wallet size={22} color={gold} />
+            </div>
+
+            <div
+              className="d-flex flex-column align-items-center justify-content-center text-center p-4"
+              style={{
+                minHeight: "235px",
+                background: "#151515",
+                border: "1px dashed #444",
+                borderRadius: "12px",
+              }}
+            >
               <div
-                className="px-3 py-2 small"
+                className="d-flex align-items-center justify-content-center mb-3"
                 style={{
-                  color: lightGold,
+                  width: 55,
+                  height: 55,
+                  borderRadius: "15px",
                   background: "rgba(214,174,85,0.1)",
-                  border: "1px solid rgba(214,174,85,0.2)",
-                  borderRadius: "8px",
                 }}
               >
-                2026
+                <TrendingUp size={26} color={gold} />
               </div>
-            </div>
 
-            <div className="mb-4">
-              <div className="d-flex flex-wrap align-items-end gap-2">
-                <h2 className="fw-bold mb-0">KES 845,000</h2>
-                <span
-                  className="small fw-semibold mb-1"
-                  style={{ color: "#75D6A0" }}
-                >
-                  <TrendingUp size={14} className="me-1" />
-                  9.6%
-                </span>
-              </div>
-              <small style={{ color: muted }}>Total recorded revenue</small>
-            </div>
+              <h6 className="fw-bold mb-2">
+                Revenue analytics not connected yet
+              </h6>
 
-            {/* Revenue chart */}
-            <div
-              className="d-flex align-items-end gap-2 gap-sm-3"
-              style={{ height: "210px" }}
-            >
-              {monthlyRevenue.map((item) => (
-                <div
-                  key={item.month}
-                  className="d-flex flex-column align-items-center justify-content-end flex-grow-1 h-100"
-                  style={{ minWidth: 0 }}
-                >
-                  <div
-                    className="w-100 position-relative"
-                    title={`${item.month}: ${item.value}%`}
-                    style={{
-                      height: `${item.value}%`,
-                      minHeight: "8px",
-                      background:
-                        item.month === "Dec"
-                          ? "linear-gradient(180deg, #F2D58A, #B88932)"
-                          : "linear-gradient(180deg, rgba(214,174,85,0.65), rgba(184,137,50,0.18))",
-                      borderRadius: "6px 6px 2px 2px",
-                      transition: "height 0.3s ease",
-                    }}
-                  />
-                  <small
-                    className="mt-2"
-                    style={{
-                      color: muted,
-                      fontSize: "10px",
-                    }}
-                  >
-                    {item.month}
-                  </small>
-                </div>
-              ))}
+              <p
+                className="small mb-0"
+                style={{ color: muted, maxWidth: "420px" }}
+              >
+                The current backend does not expose a confirmed revenue or
+                transaction analytics endpoint. Revenue figures will appear here
+                once those records are connected.
+              </p>
             </div>
 
             <div
@@ -352,10 +474,10 @@ function AdminOverview() {
               style={{ borderTop: "1px solid #303030" }}
             >
               <span className="small" style={{ color: muted }}>
-                Revenue distribution across the year
+                Revenue data source
               </span>
-              <span className="small" style={{ color: lightGold }}>
-                <span className="me-2">●</span>Monthly performance
+              <span className="small" style={{ color: "#D6AE55" }}>
+                Awaiting backend integration
               </span>
             </div>
           </section>
@@ -369,62 +491,68 @@ function AdminOverview() {
           >
             <h5 className="fw-bold mb-1">Platform Activity</h5>
             <p className="small mb-4" style={{ color: muted }}>
-              Current platform overview
+              Current database records
             </p>
 
             {[
               {
-                label: "Vehicle Listings",
-                value: "486",
-                percentage: 78,
-                color: gold,
-              },
-              {
-                label: "Active Ride Bookings",
-                value: "124",
-                percentage: 58,
+                label: "Total Accounts",
+                value: totalUsers,
                 color: "#75B9FF",
               },
               {
-                label: "Active Rentals",
-                value: "68",
-                percentage: 42,
+                label: "Customers",
+                value: customers,
+                color: "#75D6A0",
+              },
+              {
+                label: "Dealers",
+                value: dealers,
                 color: "#B995F4",
               },
               {
-                label: "Completed Transactions",
-                value: "352",
-                percentage: 86,
-                color: "#75D6A0",
+                label: "Drivers",
+                value: drivers,
+                color: gold,
               },
-            ].map((item) => (
-              <div className="mb-4" key={item.label}>
-                <div className="d-flex justify-content-between gap-2 mb-2">
-                  <span className="small" style={{ color: "#ccc" }}>
-                    {item.label}
-                  </span>
-                  <span className="small fw-bold">{item.value}</span>
-                </div>
+            ].map((item) => {
+              const percentage =
+                totalUsers > 0
+                  ? Math.min((item.value / totalUsers) * 100, 100)
+                  : 0;
 
-                <div
-                  style={{
-                    height: "7px",
-                    background: "#303030",
-                    borderRadius: "20px",
-                    overflow: "hidden",
-                  }}
-                >
+              return (
+                <div className="mb-4" key={item.label}>
+                  <div className="d-flex justify-content-between gap-2 mb-2">
+                    <span className="small" style={{ color: "#ccc" }}>
+                      {item.label}
+                    </span>
+                    <span className="small fw-bold">
+                      {loading ? "..." : item.value.toLocaleString("en-KE")}
+                    </span>
+                  </div>
+
                   <div
                     style={{
-                      width: `${item.percentage}%`,
-                      height: "100%",
-                      background: item.color,
+                      height: "7px",
+                      background: "#303030",
                       borderRadius: "20px",
+                      overflow: "hidden",
                     }}
-                  />
+                  >
+                    <div
+                      style={{
+                        width: `${percentage}%`,
+                        height: "100%",
+                        background: item.color,
+                        borderRadius: "20px",
+                        transition: "width 0.4s ease",
+                      }}
+                    />
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
 
             <div
               className="p-3 mt-4"
@@ -435,23 +563,25 @@ function AdminOverview() {
               }}
             >
               <div className="d-flex align-items-center gap-2 mb-1">
-                <TrendingUp size={17} color={gold} />
+                <Activity size={17} color={gold} />
                 <span
                   className="small fw-semibold"
                   style={{ color: lightGold }}
                 >
-                  Platform Growth
+                  Live database counts
                 </span>
               </div>
+
               <p className="small mb-0" style={{ color: muted }}>
-                Activity indicators across marketplace services.
+                Account totals are calculated from records returned by the admin
+                users API.
               </p>
             </div>
           </section>
         </div>
       </div>
 
-      {/* Attention and Recent Activity */}
+      {/* Account and listing status */}
       <div className="row g-3 mb-4">
         <div className="col-12 col-lg-5">
           <section
@@ -460,45 +590,16 @@ function AdminOverview() {
           >
             <div className="d-flex justify-content-between align-items-center gap-2 mb-4">
               <div>
-                <h5 className="fw-bold mb-1">Pending Actions</h5>
+                <h5 className="fw-bold mb-1">Account & Listing Status</h5>
                 <p className="small mb-0" style={{ color: muted }}>
-                  Items requiring administrator attention
+                  Status information from available API records
                 </p>
               </div>
 
               <AlertCircle size={20} color={gold} />
             </div>
 
-            {[
-              {
-                title: "Dealer Verifications",
-                description: "Business accounts awaiting review",
-                count: 12,
-                Icon: Building2,
-                path: "/admin/verifications",
-              },
-              {
-                title: "Driver Verifications",
-                description: "Driver documents awaiting review",
-                count: 8,
-                Icon: ShieldCheck,
-                path: "/admin/verifications",
-              },
-              {
-                title: "Vehicle Approvals",
-                description: "New vehicle listings to review",
-                count: 17,
-                Icon: CarFront,
-                path: "/admin/vehicles",
-              },
-              {
-                title: "Open Reports",
-                description: "User reports requiring attention",
-                count: 5,
-                Icon: ClipboardList,
-                path: "/admin/reports",
-              },
-            ].map((item) => {
+            {pendingActions.map((item) => {
               const Icon = item.Icon;
 
               return (
@@ -535,7 +636,7 @@ function AdminOverview() {
                       background: "rgba(214,174,85,0.14)",
                     }}
                   >
-                    {item.count}
+                    {loading ? "..." : item.count}
                   </span>
                 </Link>
               );
@@ -543,6 +644,7 @@ function AdminOverview() {
           </section>
         </div>
 
+        {/* Recent activity */}
         <div className="col-12 col-lg-7">
           <section
             className="admin-overview-panel h-100 p-3 p-lg-4"
@@ -559,49 +661,36 @@ function AdminOverview() {
               <Clock3 size={19} color={gold} />
             </div>
 
-            <div className="d-flex flex-column">
-              {activities.map((activity, index) => {
-                const Icon = activity.Icon;
+            <div
+              className="d-flex flex-column align-items-center justify-content-center text-center p-4"
+              style={{
+                minHeight: "250px",
+                background: "#151515",
+                borderRadius: "12px",
+              }}
+            >
+              <div
+                className="d-flex align-items-center justify-content-center mb-3"
+                style={{
+                  width: 52,
+                  height: 52,
+                  borderRadius: "14px",
+                  background: "rgba(214,174,85,0.1)",
+                }}
+              >
+                <Clock3 size={24} color={gold} />
+              </div>
 
-                return (
-                  <div
-                    key={activity.title}
-                    className="d-flex align-items-start gap-3 py-3"
-                    style={{
-                      borderBottom:
-                        index === activities.length - 1
-                          ? "none"
-                          : "1px solid #292929",
-                    }}
-                  >
-                    <div
-                      className="d-flex align-items-center justify-content-center flex-shrink-0"
-                      style={{
-                        width: 41,
-                        height: 41,
-                        borderRadius: "11px",
-                        background: `${activity.color}18`,
-                        color: activity.color,
-                      }}
-                    >
-                      <Icon size={19} />
-                    </div>
+              <h6 className="fw-bold mb-2">Activity feed not connected</h6>
 
-                    <div className="flex-grow-1">
-                      <div className="small fw-semibold mb-1">
-                        {activity.title}
-                      </div>
-                      <p
-                        className="small mb-1"
-                        style={{ color: muted, lineHeight: 1.5 }}
-                      >
-                        {activity.description}
-                      </p>
-                      <small style={{ color: "#777" }}>{activity.time}</small>
-                    </div>
-                  </div>
-                );
-              })}
+              <p
+                className="small mb-0"
+                style={{ color: muted, maxWidth: "400px" }}
+              >
+                New registrations, bookings, listing submissions, and other
+                platform events will appear here after the admin activity
+                endpoint is implemented.
+              </p>
             </div>
           </section>
         </div>
@@ -665,7 +754,11 @@ function AdminOverview() {
         style={{ color: "#666" }}
       >
         <small>CaRz Administration Dashboard</small>
-        <small>Platform management workspace</small>
+        <small>
+          {lastUpdated
+            ? `Updated ${lastUpdated.toLocaleTimeString("en-KE")}`
+            : "Loading platform data..."}
+        </small>
       </div>
     </div>
   );

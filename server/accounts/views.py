@@ -16,6 +16,12 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from rest_framework.permissions import IsAdminUser
+from rest_framework.filters import SearchFilter
+from rest_framework.generics import ListAPIView
+
+from .serializers import AdminUserSerializer
+
 from .serializers import (
     RegisterSerializer,
     UserProfileSerializer,
@@ -183,3 +189,30 @@ class PasswordResetConfirmView(APIView):
             },
             status=status.HTTP_200_OK,
         )
+
+class AdminUserListView(ListAPIView):
+    """
+    Return registered customer, dealer and driver accounts
+    for the CaRz administration dashboard.
+    """
+
+    serializer_class = AdminUserSerializer
+    permission_classes = [IsAdminUser]
+    pagination_class = None
+    filter_backends = [SearchFilter]
+
+    search_fields = [
+        "full_name",
+        "email",
+        "phone",
+        "role",
+    ]
+
+    def get_queryset(self):
+        return User.objects.filter(
+            role__in=[
+                User.Role.CUSTOMER,
+                User.Role.DEALER,
+                User.Role.DRIVER,
+            ]
+        ).order_by("-date_joined")

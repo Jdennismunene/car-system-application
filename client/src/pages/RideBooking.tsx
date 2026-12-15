@@ -17,6 +17,9 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 
 gsap.registerPlugin(ScrollTrigger);
 
+const gold = "#D6AE55";
+const lightGold = "#F2D58A";
+
 const rideFeatures = [
   {
     icon: Navigation,
@@ -33,7 +36,8 @@ const rideFeatures = [
   {
     icon: CalendarDays,
     title: "Plan Your Journey",
-    description: "Request rides based on your preferred travel date and time.",
+    description:
+      "Request rides based on your preferred travel date and time.",
   },
   {
     icon: Wallet,
@@ -118,6 +122,18 @@ function RideBooking() {
           once: true,
         },
       });
+
+      gsap.from(".ride-cta", {
+        y: 30,
+        opacity: 0,
+        duration: 0.8,
+        ease: "power3.out",
+        scrollTrigger: {
+          trigger: ".ride-cta",
+          start: "top 90%",
+          once: true,
+        },
+      });
     }, sectionRef);
 
     return () => ctx.revert();
@@ -129,21 +145,20 @@ function RideBooking() {
       id="rides"
       className="position-relative overflow-hidden py-5"
       style={{
-        background:
-          "linear-gradient(180deg, #090A12 0%, #101426 50%, #090A12 100%)",
+        background: "#080808",
         color: "#FFFFFF",
       }}
     >
-      {/* Background decoration */}
+      {/* Decorative gold accents */}
       <div
         className="position-absolute rounded-circle"
         style={{
-          width: "450px",
-          height: "450px",
-          background: "rgba(37, 99, 235, 0.12)",
-          filter: "blur(130px)",
+          width: "400px",
+          height: "400px",
+          background: "rgba(214, 174, 85, 0.07)",
+          filter: "blur(120px)",
           top: "5%",
-          left: "-200px",
+          left: "-180px",
           pointerEvents: "none",
         }}
       />
@@ -151,12 +166,12 @@ function RideBooking() {
       <div
         className="position-absolute rounded-circle"
         style={{
-          width: "400px",
-          height: "400px",
-          background: "rgba(124, 58, 237, 0.12)",
-          filter: "blur(120px)",
+          width: "350px",
+          height: "350px",
+          background: "rgba(214, 174, 85, 0.05)",
+          filter: "blur(110px)",
           bottom: "0",
-          right: "-180px",
+          right: "-150px",
           pointerEvents: "none",
         }}
       />
@@ -170,9 +185,9 @@ function RideBooking() {
           <span
             className="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-pill mb-3"
             style={{
-              background: "rgba(96, 165, 250, 0.12)",
-              border: "1px solid rgba(96, 165, 250, 0.25)",
-              color: "#93C5FD",
+              background: "#17130B",
+              border: "1px solid rgba(214, 174, 85, 0.35)",
+              color: gold,
               fontSize: "11px",
               fontWeight: 700,
               letterSpacing: "1.5px",
@@ -184,14 +199,7 @@ function RideBooking() {
 
           <h2 className="display-5 fw-bold mb-3">
             Your Journey,
-            <span
-              className="d-block"
-              style={{
-                background: "linear-gradient(90deg, #60A5FA, #A78BFA)",
-                WebkitBackgroundClip: "text",
-                WebkitTextFillColor: "transparent",
-              }}
-            >
+            <span className="d-block" style={{ color: gold }}>
               Your Way.
             </span>
           </h2>
@@ -200,13 +208,13 @@ function RideBooking() {
             className="mx-auto mb-0"
             style={{
               maxWidth: "600px",
-              color: "#A1A1B5",
+              color: "#A3A3A3",
               lineHeight: 1.8,
               fontSize: "15px",
             }}
           >
-            Need a ride? CaRz connects passengers with ride providers, making it
-            easier to discover available transport and request your next
+            Need a ride? CaRz connects passengers with ride providers, making
+            it easier to discover available transport and request your next
             journey.
           </p>
         </div>
@@ -218,8 +226,8 @@ function RideBooking() {
             <div
               className="ride-booking-card position-relative rounded-4 overflow-hidden"
               style={{
-                border: "1px solid rgba(96,165,250,0.2)",
-                boxShadow: "0 25px 70px rgba(0,0,0,0.35)",
+                border: "1px solid rgba(214, 174, 85, 0.25)",
+                boxShadow: "0 25px 70px rgba(0,0,0,0.4)",
               }}
             >
               <img
@@ -233,11 +241,11 @@ function RideBooking() {
                 }}
               />
 
+              {/* Solid dark image overlay */}
               <div
                 className="position-absolute top-0 start-0 w-100 h-100"
                 style={{
-                  background:
-                    "linear-gradient(0deg, rgba(9,10,18,0.95), rgba(9,10,18,0.05) 75%)",
+                  background: "rgba(0, 0, 0, 0.4)",
                 }}
               />
 
@@ -245,9 +253,8 @@ function RideBooking() {
               <div
                 className="position-absolute top-0 start-0 m-3 p-3 rounded-4"
                 style={{
-                  background: "rgba(15,15,30,0.8)",
-                  border: "1px solid rgba(255,255,255,0.15)",
-                  backdropFilter: "blur(15px)",
+                  background: "rgba(15, 15, 15, 0.92)",
+                  border: "1px solid rgba(214, 174, 85, 0.3)",
                 }}
               >
                 <div className="d-flex align-items-center gap-2">
@@ -256,10 +263,10 @@ function RideBooking() {
                     style={{
                       width: "8px",
                       height: "8px",
-                      background: "#60A5FA",
-                      boxShadow: "0 0 10px #60A5FA",
+                      background: gold,
                     }}
                   />
+
                   <span className="small fw-semibold">
                     Your next journey awaits
                   </span>
@@ -271,7 +278,7 @@ function RideBooking() {
                 <span
                   className="text-uppercase fw-bold"
                   style={{
-                    color: "#93C5FD",
+                    color: lightGold,
                     fontSize: "11px",
                     letterSpacing: "2px",
                   }}
@@ -288,7 +295,7 @@ function RideBooking() {
                 <p
                   className="mb-0"
                   style={{
-                    color: "#D1D0DF",
+                    color: "#D0D0D0",
                     fontSize: "13px",
                   }}
                 >
@@ -304,7 +311,7 @@ function RideBooking() {
               <span
                 className="text-uppercase fw-bold"
                 style={{
-                  color: "#60A5FA",
+                  color: gold,
                   fontSize: "11px",
                   letterSpacing: "2px",
                 }}
@@ -314,14 +321,14 @@ function RideBooking() {
 
               <h3 className="display-6 fw-bold mt-3 mb-3">
                 Make Every
-                <span className="d-block" style={{ color: "#60A5FA" }}>
+                <span className="d-block" style={{ color: gold }}>
                   Journey Count.
                 </span>
               </h3>
 
               <p
                 style={{
-                  color: "#A1A1B5",
+                  color: "#A3A3A3",
                   fontSize: "14px",
                   lineHeight: 1.8,
                 }}
@@ -346,9 +353,9 @@ function RideBooking() {
                         style={{
                           width: "46px",
                           height: "46px",
-                          background: "rgba(96,165,250,0.12)",
-                          border: "1px solid rgba(96,165,250,0.2)",
-                          color: "#60A5FA",
+                          background: "#211B0E",
+                          border: "1px solid rgba(214, 174, 85, 0.3)",
+                          color: gold,
                         }}
                       >
                         <Icon size={22} />
@@ -360,7 +367,7 @@ function RideBooking() {
                         <p
                           className="mb-0"
                           style={{
-                            color: "#A1A1B5",
+                            color: "#A3A3A3",
                             fontSize: "13px",
                             lineHeight: 1.7,
                           }}
@@ -375,11 +382,12 @@ function RideBooking() {
 
               <a
                 href="/rides"
-                className="btn rounded-pill px-4 py-3 mt-4 d-inline-flex align-items-center gap-2 fw-semibold text-white"
+                className="btn rounded-pill px-4 py-3 mt-4 d-inline-flex align-items-center gap-2 fw-semibold"
                 style={{
-                  background: "linear-gradient(100deg, #2563EB, #7C3AED)",
-                  border: "none",
-                  boxShadow: "0 8px 30px rgba(37,99,235,0.25)",
+                  background: gold,
+                  color: "#080808",
+                  border: "1px solid transparent",
+                  boxShadow: "0 8px 25px rgba(214, 174, 85, 0.15)",
                 }}
               >
                 Find a Ride
@@ -395,7 +403,7 @@ function RideBooking() {
             <span
               className="text-uppercase fw-bold"
               style={{
-                color: "#60A5FA",
+                color: gold,
                 fontSize: "11px",
                 letterSpacing: "2px",
               }}
@@ -403,7 +411,9 @@ function RideBooking() {
               YOUR JOURNEY IN THREE STEPS
             </span>
 
-            <h3 className="fw-bold mt-2">How Ride Booking Works</h3>
+            <h3 className="fw-bold mt-2">
+              How Ride Booking Works
+            </h3>
           </div>
 
           <div className="row g-4">
@@ -412,9 +422,8 @@ function RideBooking() {
                 <div
                   className="ride-step h-100 p-4 rounded-4"
                   style={{
-                    background:
-                      "linear-gradient(145deg, rgba(25,35,58,0.8), rgba(17,18,31,0.95))",
-                    border: "1px solid rgba(96,165,250,0.15)",
+                    background: "#141414",
+                    border: "1px solid rgba(214, 174, 85, 0.18)",
                   }}
                 >
                   <div className="d-flex align-items-center justify-content-between mb-4">
@@ -423,8 +432,9 @@ function RideBooking() {
                       style={{
                         width: "48px",
                         height: "48px",
-                        background: "rgba(96,165,250,0.12)",
-                        color: "#60A5FA",
+                        background: "#211B0E",
+                        border: "1px solid rgba(214, 174, 85, 0.3)",
+                        color: gold,
                       }}
                     >
                       {step.number === "01" && <MapPin size={23} />}
@@ -435,7 +445,7 @@ function RideBooking() {
                     <span
                       className="fw-bold"
                       style={{
-                        color: "rgba(255,255,255,0.2)",
+                        color: "rgba(214, 174, 85, 0.35)",
                         fontSize: "25px",
                       }}
                     >
@@ -448,7 +458,7 @@ function RideBooking() {
                   <p
                     className="mb-0"
                     style={{
-                      color: "#A1A1B5",
+                      color: "#A3A3A3",
                       fontSize: "13px",
                       lineHeight: 1.8,
                     }}
@@ -463,21 +473,20 @@ function RideBooking() {
 
         {/* Driver/provider CTA */}
         <div
-          className="mt-5 p-4 p-md-5 rounded-4 d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-4"
+          className="ride-cta mt-5 p-4 p-md-5 rounded-4 d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-4"
           style={{
-            background:
-              "linear-gradient(110deg, rgba(37,99,235,0.18), rgba(124,58,237,0.18))",
-            border: "1px solid rgba(96,165,250,0.2)",
+            background: "#141414",
+            border: "1px solid rgba(214, 174, 85, 0.25)",
           }}
         >
           <div>
             <div className="d-flex align-items-center gap-2 mb-2">
-              <Sparkles size={17} color="#93C5FD" />
+              <Sparkles size={17} color={gold} />
 
               <span
                 className="fw-bold text-uppercase"
                 style={{
-                  color: "#93C5FD",
+                  color: gold,
                   fontSize: "10px",
                   letterSpacing: "1.5px",
                 }}
@@ -486,12 +495,14 @@ function RideBooking() {
               </span>
             </div>
 
-            <h4 className="fw-bold mb-2">Have a car? Offer rides on CaRz.</h4>
+            <h4 className="fw-bold mb-2">
+              Have a car? Offer rides on CaRz.
+            </h4>
 
             <p
               className="mb-0"
               style={{
-                color: "#A1A1B5",
+                color: "#A3A3A3",
                 fontSize: "13px",
                 lineHeight: 1.7,
               }}
@@ -503,10 +514,11 @@ function RideBooking() {
 
           <a
             href="/register"
-            className="btn rounded-pill px-4 py-3 text-white fw-semibold d-inline-flex align-items-center justify-content-center gap-2 flex-shrink-0"
+            className="btn rounded-pill px-4 py-3 fw-semibold d-inline-flex align-items-center justify-content-center gap-2 flex-shrink-0"
             style={{
-              background: "linear-gradient(100deg, #2563EB, #7C3AED)",
-              border: "none",
+              background: gold,
+              color: "#080808",
+              border: "1px solid transparent",
             }}
           >
             Become a Ride Provider

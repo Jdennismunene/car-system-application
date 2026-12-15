@@ -1,5 +1,5 @@
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Plus,
   Search,
@@ -12,28 +12,179 @@ import {
   CheckCircle2,
   Clock3,
   AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import gsap from "gsap";
 
-import { useListings } from "../../context/ListingsContext";
-import type { ListingStatus } from "../../context/ListingsContext";
+import { api } from "../../services/api";
 
 const gold = "#D6AE55";
 
+type BackendStatus =
+  | "DRAFT"
+  | "PENDING"
+  | "ACTIVE"
+  | "REJECTED"
+  | "SOLD"
+  | "RENTED"
+  | "ARCHIVED";
+
+type ListingStatus =
+  | "Active"
+  | "Pending"
+  | "Rejected"
+  | "Draft"
+  | "Sold"
+  | "Rented"
+  | "Archived";
+
 type ListingFilter = "All" | ListingStatus;
+
+interface ApiPhoto {
+  id: number;
+  image?: string;
+  image_url?: string;
+  is_primary?: boolean;
+}
+
+interface ApiVehicle {
+  id: number;
+  make: string;
+  model: string;
+  variant?: string;
+  year: number;
+  body_type?: string;
+  mileage_km?: number;
+  price: number | string;
+  county?: string;
+  town?: string;
+  location?: string;
+  status: BackendStatus;
+  rejection_reason?: string;
+  created_at: string;
+  photos?: ApiPhoto[];
+}
+
+interface ApiVehicleResponse {
+  results?: ApiVehicle[];
+  count?: number;
+}
+
+interface Listing {
+  id: number;
+  name: string;
+  make: string;
+  model: string;
+  year: number;
+  category: string;
+  mileage: number;
+  price: number;
+  location: string;
+  date: string;
+  status: ListingStatus;
+  image: string;
+  rejectionReason: string;
+}
+
+const statusMap: Record<BackendStatus, ListingStatus> = {
+  DRAFT: "Draft",
+  PENDING: "Pending",
+  ACTIVE: "Active",
+  REJECTED: "Rejected",
+  SOLD: "Sold",
+  RENTED: "Rented",
+  ARCHIVED: "Archived",
+};
+
+const mapVehicle = (vehicle: ApiVehicle): Listing => {
+  const name = [
+    vehicle.make,
+    vehicle.model,
+    vehicle.variant,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const primaryPhoto =
+    vehicle.photos?.find((photo) => photo.is_primary) ??
+    vehicle.photos?.[0];
+
+  const location =
+    [vehicle.town, vehicle.county]
+      .filter(Boolean)
+      .join(", ") ||
+    vehicle.location ||
+    "Location not specified";
+
+  return {
+    id: vehicle.id,
+    name,
+    make: vehicle.make,
+    model: vehicle.model,
+    year: vehicle.year,
+    category: vehicle.body_type
+      ? vehicle.body_type.replaceAll("_", " ")
+      : "Vehicle",
+    mileage: Number(vehicle.mileage_km ?? 0),
+    price: Number(vehicle.price ?? 0),
+    location,
+    date: vehicle.created_at
+      ? new Date(vehicle.created_at).toLocaleDateString("en-KE", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        })
+      : "Date unavailable",
+    status: statusMap[vehicle.status] ?? "Pending",
+    image: primaryPhoto?.image_url ?? primaryPhoto?.image ?? "",
+    rejectionReason: vehicle.rejection_reason ?? "",
+  };
+};
 
 function MyListings() {
   const navigate = useNavigate();
   const pageRef = useRef<HTMLDivElement | null>(null);
 
-  // Shared listings data
-  const { listings, deleteListing } = useListings();
-
+  const [listings, setListings] = useState<Listing[]>([]);
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] =
     useState<ListingFilter>("All");
 
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+
+  // Fetch the authenticated user's listings.
+  const fetchListings = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const response = await api.get<
+        ApiVehicleResponse | ApiVehicle[]
+      >("/vehicles/mine/");
+
+      const vehicles = Array.isArray(response)
+        ? response
+        : response.results ?? [];
+
+      setListings(vehicles.map(mapVehicle));
+    } catch (err) {
+      console.error("Failed to fetch vehicle listings:", err);
+      setError(
+        "We couldn't load your listings. Please check your connection and try again.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchListings();
+  }, [fetchListings]);
+
+  // Page entrance animation.
   useEffect(() => {
     const context = gsap.context(() => {
       gsap.from(".listings-heading", {
@@ -50,28 +201,24 @@ function MyListings() {
         duration: 0.6,
         delay: 0.1,
       });
-
-      gsap.from(".listing-card", {
-        opacity: 0,
-        y: 25,
-        stagger: 0.12,
-        duration: 0.6,
-        delay: 0.2,
-      });
     }, pageRef);
 
     return () => context.revert();
   }, []);
 
-  // Listing statistics
-  const counts = {
-    All: listings.length,
-    Active: listings.filter((item) => item.status === "Active").length,
-    Pending: listings.filter((item) => item.status === "Pending").length,
-    Rejected: listings.filter((item) => item.status === "Rejected").length,
-  };
+  // Statistics from actual backend listings.
+  const counts = useMemo(
+    () => ({
+      All: listings.length,
+      Active: listings.filter((item) => item.status === "Active").length,
+      Pending: listings.filter((item) => item.status === "Pending").length,
+      Rejected: listings.filter((item) => item.status === "Rejected").length,
+      Sold: listings.filter((item) => item.status === "Sold").length,
+    }),
+    [listings],
+  );
 
-  // Search and filter
+  // Search and filter.
   const filteredListings = useMemo(() => {
     return listings.filter((listing) => {
       const searchValue = search.toLowerCase().trim();
@@ -95,46 +242,62 @@ function MyListings() {
     `${mileage.toLocaleString("en-KE")} km`;
 
   const statusStyle = (status: ListingStatus) => {
-    if (status === "Active") {
-      return {
-        color: "#79D69A",
-        background: "rgba(60,180,100,0.12)",
-        icon: CheckCircle2,
-      };
-    }
+    switch (status) {
+      case "Active":
+        return {
+          color: "#79D69A",
+          background: "rgba(60,180,100,0.12)",
+          icon: CheckCircle2,
+        };
 
-    if (status === "Pending") {
-      return {
-        color: gold,
-        background: "rgba(214,174,85,0.12)",
-        icon: Clock3,
-      };
-    }
+      case "Pending":
+        return {
+          color: gold,
+          background: "rgba(214,174,85,0.12)",
+          icon: Clock3,
+        };
 
-    return {
-      color: "#F08080",
-      background: "rgba(240,100,100,0.12)",
-      icon: AlertCircle,
-    };
+      case "Rejected":
+        return {
+          color: "#F08080",
+          background: "rgba(240,100,100,0.12)",
+          icon: AlertCircle,
+        };
+
+      default:
+        return {
+          color: "#AAA",
+          background: "rgba(170,170,170,0.10)",
+          icon: CarFront,
+        };
+    }
   };
 
-  const handleDeleteListing = (id: number) => {
+  // Delete a listing through Django.
+  const handleDeleteListing = async (id: number, name: string) => {
     const confirmed = window.confirm(
-      "Are you sure you want to remove this listing?",
+      `Are you sure you want to delete "${name}"? This action cannot be undone.`,
     );
 
-    if (confirmed) {
-      deleteListing(id);
-    }
-  };
+    if (!confirmed) return;
 
-  const inputStyle: React.CSSProperties = {
-    background: "#111",
-    color: "#eee",
-    border: "1px solid rgba(214,174,85,0.2)",
-    borderRadius: "9px",
-    fontSize: "13px",
-    padding: "12px",
+    setDeletingId(id);
+    setError("");
+
+    try {
+      await api.delete(`/vehicles/${id}/`);
+
+      setListings((previous) =>
+        previous.filter((listing) => listing.id !== id),
+      );
+    } catch (err) {
+      console.error("Failed to delete listing:", err);
+      setError(
+        "Unable to delete this listing. Please try again.",
+      );
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   const goToAddVehicle = () => {
@@ -147,6 +310,15 @@ function MyListings() {
 
   const goToVehicleDetails = (id: number) => {
     navigate(`/dashboard/vehicles/${id}`);
+  };
+
+  const inputStyle: React.CSSProperties = {
+    background: "#111",
+    color: "#eee",
+    border: "1px solid rgba(214,174,85,0.2)",
+    borderRadius: "9px",
+    fontSize: "13px",
+    padding: "12px",
   };
 
   return (
@@ -290,35 +462,75 @@ function MyListings() {
 
         {/* STATUS FILTERS */}
         <div className="d-flex flex-wrap gap-2 mb-4">
-          {(["All", "Active", "Pending", "Rejected"] as ListingFilter[]).map(
-            (filter) => (
-              <button
-                type="button"
-                key={filter}
-                onClick={() => setActiveFilter(filter)}
-                className="btn btn-sm px-3 py-2"
-                style={{
-                  background:
-                    activeFilter === filter
-                      ? "rgba(214,174,85,0.16)"
-                      : "#191919",
-                  border:
-                    activeFilter === filter
-                      ? `1px solid ${gold}`
-                      : "1px solid rgba(255,255,255,0.08)",
-                  color: activeFilter === filter ? gold : "#999",
-                  borderRadius: "8px",
-                  fontSize: "12px",
-                }}
-              >
-                {filter} ({counts[filter]})
-              </button>
-            ),
-          )}
+          {(
+            ["All", "Active", "Pending", "Rejected", "Sold"] as ListingFilter[]
+          ).map((filter) => (
+            <button
+              type="button"
+              key={filter}
+              onClick={() => setActiveFilter(filter)}
+              className="btn btn-sm px-3 py-2"
+              style={{
+                background:
+                  activeFilter === filter
+                    ? "rgba(214,174,85,0.16)"
+                    : "#191919",
+                border:
+                  activeFilter === filter
+                    ? `1px solid ${gold}`
+                    : "1px solid rgba(255,255,255,0.08)",
+                color: activeFilter === filter ? gold : "#999",
+                borderRadius: "8px",
+                fontSize: "12px",
+              }}
+            >
+              {filter} ({filter === "All" ? counts.All : counts[filter] ?? 0})
+            </button>
+          ))}
         </div>
 
-        {/* VEHICLE CARDS */}
-        {filteredListings.length > 0 ? (
+        {/* ERROR MESSAGE */}
+        {error && (
+          <div
+            className="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 mb-3"
+            style={{
+              background: "rgba(240,100,100,0.08)",
+              border: "1px solid rgba(240,100,100,0.2)",
+              borderRadius: "9px",
+              color: "#F08080",
+              fontSize: "13px",
+            }}
+          >
+            <span>{error}</span>
+
+            <button
+              type="button"
+              onClick={() => void fetchListings()}
+              className="btn btn-sm"
+              style={{
+                color: gold,
+                border: "1px solid rgba(214,174,85,0.3)",
+              }}
+            >
+              <RefreshCw size={13} className="me-1" />
+              Retry
+            </button>
+          </div>
+        )}
+
+        {/* LOADING */}
+        {loading ? (
+          <div className="text-center py-5">
+            <div
+              className="spinner-border"
+              role="status"
+              style={{ color: gold, width: "2rem", height: "2rem" }}
+            />
+            <p className="mt-3 mb-0" style={{ color: "#888", fontSize: "13px" }}>
+              Loading your vehicle listings...
+            </p>
+          </div>
+        ) : filteredListings.length > 0 ? (
           <div className="row g-3">
             {filteredListings.map((listing) => {
               const status = statusStyle(listing.status);
@@ -336,16 +548,28 @@ function MyListings() {
                   >
                     <div className="row g-0 h-100">
                       <div className="col-12 col-sm-5 position-relative">
-                        <img
-                          src={listing.image}
-                          alt={listing.name}
-                          className="w-100 h-100"
-                          loading="lazy"
-                          style={{
-                            minHeight: "220px",
-                            objectFit: "cover",
-                          }}
-                        />
+                        {listing.image ? (
+                          <img
+                            src={listing.image}
+                            alt={listing.name}
+                            className="w-100 h-100"
+                            loading="lazy"
+                            style={{
+                              minHeight: "220px",
+                              objectFit: "cover",
+                            }}
+                          />
+                        ) : (
+                          <div
+                            className="d-flex align-items-center justify-content-center h-100"
+                            style={{
+                              minHeight: "220px",
+                              background: "linear-gradient(145deg, #242424, #111)",
+                            }}
+                          >
+                            <CarFront size={55} color="#555" />
+                          </div>
+                        )}
                       </div>
 
                       <div className="col-12 col-sm-7 p-3">
@@ -401,8 +625,8 @@ function MyListings() {
                             className="mb-3"
                             style={{ color: "#F08080", fontSize: "11px" }}
                           >
-                            This listing needs attention before it can be
-                            published.
+                            {listing.rejectionReason ||
+                              "This listing was rejected. Please review it and make the necessary corrections."}
                           </p>
                         )}
 
@@ -442,16 +666,27 @@ function MyListings() {
 
                           <button
                             type="button"
-                            onClick={() => handleDeleteListing(listing.id)}
+                            onClick={() =>
+                              void handleDeleteListing(listing.id, listing.name)
+                            }
+                            disabled={deletingId === listing.id}
                             className="btn btn-sm ms-auto"
                             aria-label={`Delete ${listing.name}`}
                             style={{
                               background: "rgba(240,100,100,0.1)",
                               color: "#F08080",
                               border: "1px solid rgba(240,100,100,0.2)",
+                              opacity: deletingId === listing.id ? 0.5 : 1,
                             }}
                           >
-                            <Trash2 size={14} />
+                            {deletingId === listing.id ? (
+                              <span
+                                className="spinner-border spinner-border-sm"
+                                role="status"
+                              />
+                            ) : (
+                              <Trash2 size={14} />
+                            )}
                           </button>
                         </div>
                       </div>
@@ -465,10 +700,16 @@ function MyListings() {
           <div className="text-center py-5">
             <CarFront size={40} color={gold} className="mb-3" />
 
-            <h5 style={{ color: "#eee" }}>No listings found</h5>
+            <h5 style={{ color: "#eee" }}>
+              {listings.length === 0
+                ? "You haven't listed any vehicles yet"
+                : "No listings found"}
+            </h5>
 
             <p style={{ color: "#888", fontSize: "13px" }}>
-              Try another search or add a new vehicle listing.
+              {listings.length === 0
+                ? "Start selling on CaRz by adding your first vehicle."
+                : "Try another search or change your status filter."}
             </p>
 
             <div className="d-flex flex-column flex-sm-row justify-content-center gap-2">
