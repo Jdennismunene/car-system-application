@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Plus,
@@ -98,22 +97,15 @@ const statusMap: Record<BackendStatus, ListingStatus> = {
 };
 
 const mapVehicle = (vehicle: ApiVehicle): Listing => {
-  const name = [
-    vehicle.make,
-    vehicle.model,
-    vehicle.variant,
-  ]
+  const name = [vehicle.make, vehicle.model, vehicle.variant]
     .filter(Boolean)
     .join(" ");
 
   const primaryPhoto =
-    vehicle.photos?.find((photo) => photo.is_primary) ??
-    vehicle.photos?.[0];
+    vehicle.photos?.find((photo) => photo.is_primary) ?? vehicle.photos?.[0];
 
   const location =
-    [vehicle.town, vehicle.county]
-      .filter(Boolean)
-      .join(", ") ||
+    [vehicle.town, vehicle.county].filter(Boolean).join(", ") ||
     vehicle.location ||
     "Location not specified";
 
@@ -148,8 +140,7 @@ function MyListings() {
 
   const [listings, setListings] = useState<Listing[]>([]);
   const [search, setSearch] = useState("");
-  const [activeFilter, setActiveFilter] =
-    useState<ListingFilter>("All");
+  const [activeFilter, setActiveFilter] = useState<ListingFilter>("All");
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -161,13 +152,13 @@ function MyListings() {
     setError("");
 
     try {
-      const response = await api.get<
-        ApiVehicleResponse | ApiVehicle[]
-      >("/vehicles/mine/");
+      const response = await api.get<ApiVehicleResponse | ApiVehicle[]>(
+        "/vehicles/mine/",
+      );
 
       const vehicles = Array.isArray(response)
         ? response
-        : response.results ?? [];
+        : (response.results ?? []);
 
       setListings(vehicles.map(mapVehicle));
     } catch (err) {
@@ -235,8 +226,7 @@ function MyListings() {
     });
   }, [listings, search, activeFilter]);
 
-  const formatPrice = (price: number) =>
-    `KES ${price.toLocaleString("en-KE")}`;
+  const formatPrice = (price: number) => `KES ${price.toLocaleString("en-KE")}`;
 
   const formatMileage = (mileage: number) =>
     `${mileage.toLocaleString("en-KE")} km`;
@@ -292,9 +282,7 @@ function MyListings() {
       );
     } catch (err) {
       console.error("Failed to delete listing:", err);
-      setError(
-        "Unable to delete this listing. Please try again.",
-      );
+      setError("Unable to delete this listing. Please try again.");
     } finally {
       setDeletingId(null);
     }
@@ -377,9 +365,17 @@ function MyListings() {
       <section className="row g-3 mb-4">
         {[
           { title: "Total Listings", value: counts.All, icon: CarFront },
-          { title: "Active Listings", value: counts.Active, icon: CheckCircle2 },
+          {
+            title: "Active Listings",
+            value: counts.Active,
+            icon: CheckCircle2,
+          },
           { title: "Pending Review", value: counts.Pending, icon: Clock3 },
-          { title: "Rejected Listings", value: counts.Rejected, icon: AlertCircle },
+          {
+            title: "Rejected Listings",
+            value: counts.Rejected,
+            icon: AlertCircle,
+          },
         ].map((stat) => {
           const Icon = stat.icon;
 
@@ -472,9 +468,7 @@ function MyListings() {
               className="btn btn-sm px-3 py-2"
               style={{
                 background:
-                  activeFilter === filter
-                    ? "rgba(214,174,85,0.16)"
-                    : "#191919",
+                  activeFilter === filter ? "rgba(214,174,85,0.16)" : "#191919",
                 border:
                   activeFilter === filter
                     ? `1px solid ${gold}`
@@ -484,7 +478,7 @@ function MyListings() {
                 fontSize: "12px",
               }}
             >
-              {filter} ({filter === "All" ? counts.All : counts[filter] ?? 0})
+              
             </button>
           ))}
         </div>
@@ -526,7 +520,10 @@ function MyListings() {
               role="status"
               style={{ color: gold, width: "2rem", height: "2rem" }}
             />
-            <p className="mt-3 mb-0" style={{ color: "#888", fontSize: "13px" }}>
+            <p
+              className="mt-3 mb-0"
+              style={{ color: "#888", fontSize: "13px" }}
+            >
               Loading your vehicle listings...
             </p>
           </div>
@@ -564,7 +561,8 @@ function MyListings() {
                             className="d-flex align-items-center justify-content-center h-100"
                             style={{
                               minHeight: "220px",
-                              background: "linear-gradient(145deg, #242424, #111)",
+                              background:
+                                "linear-gradient(145deg, #242424, #111)",
                             }}
                           >
                             <CarFront size={55} color="#555" />

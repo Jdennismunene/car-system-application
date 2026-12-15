@@ -6,16 +6,12 @@ import {
   BadgeCheck,
   Clock3,
   XCircle,
-  TrendingUp,
   Plus,
   ArrowUpRight,
   Eye,
   Wallet,
   BarChart3,
   RefreshCw,
-  MapPin,
-  Gauge,
-  Fuel,
   Settings2,
 } from "lucide-react";
 import gsap from "gsap";

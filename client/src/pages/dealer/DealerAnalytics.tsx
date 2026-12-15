@@ -113,17 +113,6 @@ function formatNumber(value: number) {
   return Number(value || 0).toLocaleString("en-KE");
 }
 
-function formatCompact(value: number) {
-  if (value >= 1000000) {
-    return `${(value / 1000000).toFixed(1)}M`;
-  }
-
-  if (value >= 1000) {
-    return `${(value / 1000).toFixed(1)}K`;
-  }
-
-  return Math.round(value).toString();
-}
 
 function formatDate(value: string) {
   const date = new Date(value);

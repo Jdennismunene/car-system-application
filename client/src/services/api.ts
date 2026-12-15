@@ -1,6 +1,9 @@
 
 const API_BASE_URL = (
-  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000/api"
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.DEV
+    ? "http://127.0.0.1:8000/api"
+    : "https://car-system-application.onrender.com/api")
 ).replace(/\/+$/, "");
 
 const ACCESS_TOKEN_KEY = "carz_access_token";
@@ -17,7 +20,7 @@ type ApiError = {
   [key: string]: unknown;
 };
 
-// Read the access token from the same storage used by login.
+// Read the access token from local or session storage.
 function getAccessToken(): string | null {
   return (
     localStorage.getItem(ACCESS_TOKEN_KEY) ||
@@ -64,12 +67,13 @@ async function refreshAccessToken(): Promise<string | null> {
     }
 
     return data.access;
-  } catch {
+  } catch (error) {
+    console.error("Token refresh failed:", error);
     return null;
   }
 }
 
-// Convert unsuccessful responses into readable errors.
+// Parse API responses and return readable errors.
 async function parseResponse<T>(
   response: Response
 ): Promise<T> {
@@ -120,7 +124,7 @@ async function parseResponse<T>(
   return data as T;
 }
 
-// Main request handler.
+// Main API request handler.
 async function request<T>(
   endpoint: string,
   method: string,

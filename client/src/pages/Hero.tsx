@@ -17,8 +17,7 @@ const heroBackground =
 
 const gold = "#D6AE55";
 const lightGold = "#F2D58A";
-const brown = "#70452C";
-const dark = "#100D09";
+
 
 interface VehicleSearchFilters {
   brand: string;
